@@ -1,0 +1,605 @@
+name: Patch client APK (private server)
+
+# 输入：Action-tools 仓库 apkm.yml 产出的 Release 地址
+#       例如 https://github.com/lingyicute/Action-tools/releases/tag/run-3
+# 流程：下载(可能已分片的)APK -> 合并 -> 校验 SHA-256 -> 按 tools/client_patch 改包
+#       -> zipalign + 重新签名 -> 与 apkm.yml 相同的 2046MiB 分片 -> 发布到本仓库 Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_release_url:
+        description: "源 Release 地址 (apkm.yml 产物，如 https://github.com/lingyicute/Action-tools/releases/tag/run-3)"
+        required: true
+        type: string
+      host:
+        description: "私服地址 origin，必须带 https:// 且不带端口，主机名形如 live.xxx (如 https://live.92li.uk)"
+        required: true
+        default: "https://live.92li.uk"
+        type: string
+      output_name:
+        description: "输出文件名前缀 (留空则为 <源文件名>-private)"
+        required: false
+        default: ""
+        type: string
+      customize_login:
+        description: "删除其它登录方式并定制登录入口 (关闭则只改连接地址)"
+        required: false
+        default: true
+        type: boolean
+      hide_types:
+        description: "要隐藏的登录方式 (逗号分隔；仅 customize_login 开启时有效，保留 Steam 网页登录)"
+        required: false
+        default: "Google,GooglePlayGames,Facebook,Apple,Nintendo,Huawei,Sony,Twitch"
+        type: string
+      login_text:
+        description: "登录入口/弹窗标题文字 (仅 customize_login 开启时有效)"
+        required: false
+        default: "梨のSky账号登录"
+        type: string
+      replace_badge:
+        description: "用 assets/lingyicute.png 替换登录行图标 (需要编译 etc2comp，首次较慢)"
+        required: false
+        default: true
+        type: boolean
+      sign_apk:
+        description: "改包后 zipalign + 重新签名 (否则产物为未签名 APK，无法直接安装)"
+        required: false
+        default: true
+        type: boolean
+      upload_artifact:
+        description: "同时把完整 APK 作为 workflow artifact 备份"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: patch-client-${{ github.run_number }}
+  cancel-in-progress: false
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SOURCE_URL: ${{ inputs.source_release_url }}
+      HOST: ${{ inputs.host }}
+      OUTPUT_NAME: ${{ inputs.output_name }}
+      CUSTOMIZE_LOGIN: ${{ inputs.customize_login }}
+      HIDE_TYPES: ${{ inputs.hide_types }}
+      LOGIN_TEXT: ${{ inputs.login_text }}
+      REPLACE_BADGE: ${{ inputs.replace_badge }}
+      SIGN_APK: ${{ inputs.sign_apk }}
+      GH_TOKEN: ${{ github.token }}
+      RUN_NUMBER: ${{ github.run_number }}
+      TOOLS: ${{ github.workspace }}/tools/client_patch
+    steps:
+      - name: Checkout (tools + assets only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/client_patch
+            assets
+          sparse-checkout-cone-mode: true
+
+      - name: Free disk space
+        run: |
+          set -euo pipefail
+          # APK 接近 3GB，下载 + 合并 + 改包 + 签名 + 分片会同时占用多份；
+          # 清掉用不到的大目录 (保留 Android SDK，签名要用 build-tools)。
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL || true
+          df -h /
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Parse and validate inputs
+        id: parse
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re, sys, urllib.parse
+
+          url = os.environ["SOURCE_URL"].strip()
+          m = re.match(r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/releases/(?:tag|download)/([^/?#]+)", url)
+          if not m:
+              print("::error::source_release_url 必须形如 https://github.com/<owner>/<repo>/releases/tag/<tag>")
+              sys.exit(1)
+          owner, repo, tag = m.group(1), m.group(2), urllib.parse.unquote(m.group(3))
+          if not re.fullmatch(r"[A-Za-z0-9_.+@-]+", tag):
+              print("::error::tag 含有不支持的字符")
+              sys.exit(1)
+
+          host = os.environ["HOST"].strip().rstrip("/")
+          hm = re.fullmatch(r"https://(live\.[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)", host)
+          if not hm:
+              print("::error::host 必须形如 https://live.example.com (主机名以 live. 开头，不带端口和路径)")
+              sys.exit(1)
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"repo={owner}/{repo}\n")
+              f.write(f"tag={tag}\n")
+              f.write(f"origin={host}\n")
+              f.write(f"hostname={hm.group(1)}\n")
+          print(f"source: {owner}/{repo}@{tag}")
+          print(f"target: {host}")
+          PY
+
+      - name: Download source release assets
+        env:
+          SRC_REPO: ${{ steps.parse.outputs.repo }}
+          SRC_TAG: ${{ steps.parse.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p work/src && cd work
+
+          gh release view "${SRC_TAG}" --repo "${SRC_REPO}" --json body --jq .body > source-notes.md || true
+          gh release view "${SRC_TAG}" --repo "${SRC_REPO}" --json assets --jq '.assets[] | "\(.name)\t\(.size)"'
+
+          # apkm.yml 的产物：单个 *.apk，或 *.apk.part00 *.apk.part01 ...
+          gh release download "${SRC_TAG}" --repo "${SRC_REPO}" \
+            --pattern '*.apk' --pattern '*.apk.part*' --dir src --clobber
+          ls -lh src
+
+          shopt -s nullglob
+          parts=(src/*.apk.part[0-9][0-9])
+          singles=(src/*.apk)
+          if [ "${#parts[@]}" -gt 0 ] && [ "${#singles[@]}" -gt 0 ]; then
+            echo "::error::源 Release 同时含有完整 APK 和分片，无法判断使用哪个"
+            exit 1
+          fi
+
+          if [ "${#parts[@]}" -gt 0 ]; then
+            # 分片必须是连续的 part00..partNN，且同属一个文件名
+            IFS=$'\n' parts=($(printf '%s\n' "${parts[@]}" | sort))
+            unset IFS
+            base="$(basename "${parts[0]}")"; base="${base%.part[0-9][0-9]}"
+            i=0
+            for p in "${parts[@]}"; do
+              want="src/${base}.part$(printf '%02d' "$i")"
+              if [ "$p" != "$want" ]; then
+                echo "::error::分片不连续或文件名不一致：期望 ${want}，实际 ${p}"
+                exit 1
+              fi
+              i=$((i + 1))
+            done
+            echo "合并 ${#parts[@]} 个分片 -> ${base}"
+            cat "${parts[@]}" > "source.apk"
+            rm -f "${parts[@]}"
+            SRC_NAME="${base}"
+          elif [ "${#singles[@]}" -eq 1 ]; then
+            SRC_NAME="$(basename "${singles[0]}")"
+            mv "${singles[0]}" source.apk
+          else
+            echo "::error::源 Release 中没有找到 .apk 或 .apk.partNN 资产"
+            exit 1
+          fi
+
+          # apkm.yml 的 Release 说明里写了完整 APK 的 SHA-256，合并后对一遍
+          EXPECTED="$(grep -oE 'SHA-256: `[0-9a-f]{64}`' source-notes.md | grep -oE '[0-9a-f]{64}' | head -n 1 || true)"
+          ACTUAL="$(sha256sum source.apk | cut -d' ' -f1)"
+          echo "source sha256: ${ACTUAL}"
+          if [ -n "${EXPECTED}" ] && [ "${EXPECTED}" != "${ACTUAL}" ]; then
+            echo "::error::SHA-256 不一致：Release 说明为 ${EXPECTED}，合并结果为 ${ACTUAL}"
+            exit 1
+          fi
+          [ -n "${EXPECTED}" ] && echo "SHA-256 校验通过" || echo "::warning::源 Release 说明里没有 SHA-256，跳过校验"
+
+          unzip -l source.apk > source-listing.txt   # 同时确认确实是 zip
+          {
+            echo "SRC_NAME=${SRC_NAME}"
+            echo "SRC_SHA256=${ACTUAL}"
+          } >> "$GITHUB_ENV"
+          ls -lh source.apk
+
+      - name: Extract entries and preflight checks
+        run: |
+          set -euo pipefail
+          cd work
+          mkdir -p extract
+          unzip -o -j source.apk classes3.dex resources.arsc lib/arm64-v8a/libBootloader.so -d extract
+          unzip -o -j source.apk assets/Data/Images/Bin/ETC2/UiAccountSteamBadge.ktx -d extract
+          ls -l extract
+
+          # 确认是预期的 0.35.6 版本 (不匹配会直接拒绝)
+          python3 "${TOOLS}/patch_bootloader.py" --verify-so extract/libBootloader.so
+
+          # 预演两处改址：地址过长 / 格式不对在这里就会失败，不用等后面慢步骤
+          python3 "${TOOLS}/patch_bootloader.py" --so extract/libBootloader.so \
+            --so-out extract/preflight.so --host "${{ steps.parse.outputs.origin }}"
+          python3 "${TOOLS}/patch_dex_host.py" --dex extract/classes3.dex \
+            --out extract/preflight.dex --host "${{ steps.parse.outputs.hostname }}"
+          rm -f extract/preflight.so extract/preflight.dex
+
+      - name: Install baksmali / smali
+        if: ${{ inputs.customize_login }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq apktool
+          # README: 用 Ubuntu apktool 包附带的 baksmali.jar / smali.jar (2.5.2 实测可用)
+          BAKSMALI="$(ls /usr/share/java/baksmali*.jar 2>/dev/null | head -n 1 || true)"
+          SMALI="$(ls /usr/share/java/smali.jar /usr/share/java/smali-[0-9]*.jar 2>/dev/null | head -n 1 || true)"
+          if [ -z "${BAKSMALI}" ] || [ -z "${SMALI}" ]; then
+            sudo apt-get install -y -qq smali || true
+            BAKSMALI="$(ls /usr/share/java/baksmali*.jar 2>/dev/null | head -n 1 || true)"
+            SMALI="$(ls /usr/share/java/smali.jar /usr/share/java/smali-[0-9]*.jar 2>/dev/null | head -n 1 || true)"
+          fi
+          if [ -z "${BAKSMALI}" ] || [ -z "${SMALI}" ]; then
+            echo "::error::找不到 baksmali.jar / smali.jar"
+            ls /usr/share/java || true
+            exit 1
+          fi
+          echo "BAKSMALI_JAR=${BAKSMALI}" >> "$GITHUB_ENV"
+          echo "SMALI_JAR=${SMALI}" >> "$GITHUB_ENV"
+          echo "baksmali: ${BAKSMALI}"
+          echo "smali:    ${SMALI}"
+
+      - name: Rebuild classes3.dex (hide login types + dialog title)
+        if: ${{ inputs.customize_login }}
+        run: |
+          set -euo pipefail
+          cd work
+          rm -rf smali-out
+          java -jar "${BAKSMALI_JAR}" disassemble extract/classes3.dex -o smali-out
+          args=(--hide "${HIDE_TYPES}" --apply)
+          if [ -n "${LOGIN_TEXT}" ]; then
+            args+=(--dialog-title "${LOGIN_TEXT}")
+          fi
+          python3 "${TOOLS}/hide_login_types.py" \
+            smali-out/com/tgc/sky/SystemAccounts_android.smali "${args[@]}"
+          java -jar "${SMALI_JAR}" assemble smali-out -o new-classes3.dex
+          ls -l new-classes3.dex
+          rm -rf smali-out
+
+      - name: Rename login entry in resources.arsc
+        if: ${{ inputs.customize_login && inputs.login_text != '' }}
+        run: |
+          set -euo pipefail
+          cd work
+          python3 "${TOOLS}/rename_login_entry.py" \
+            --arsc extract/resources.arsc --arsc-out new.arsc \
+            --entry account_select_type_steam --text "${LOGIN_TEXT}"
+
+      - name: Cache etc2comp (EtcTool)
+        if: ${{ inputs.customize_login && inputs.replace_badge }}
+        id: etc_cache
+        uses: actions/cache@v4
+        with:
+          path: etc2comp-bin
+          key: etc2comp-EtcTool-${{ runner.os }}-v1
+
+      - name: Build etc2comp
+        if: ${{ inputs.customize_login && inputs.replace_badge && steps.etc_cache.outputs.cache-hit != 'true' }}
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/google/etc2comp /tmp/etc2comp
+          cd /tmp/etc2comp
+          # 老项目：新版 cmake / gcc 需要放宽策略版本并补 <cstdint>
+          cmake -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+            -DCMAKE_CXX_FLAGS="-include cstdint -include cstring -w"
+          cmake --build build -j"$(nproc)"
+          ETC="$(find build -type f -name EtcTool | head -n 1)"
+          [ -n "${ETC}" ] || { echo "::error::没有编译出 EtcTool"; exit 1; }
+          mkdir -p "${GITHUB_WORKSPACE}/etc2comp-bin"
+          cp "${ETC}" "${GITHUB_WORKSPACE}/etc2comp-bin/EtcTool"
+          chmod +x "${GITHUB_WORKSPACE}/etc2comp-bin/EtcTool"
+
+      - name: Build badge KTX
+        if: ${{ inputs.customize_login && inputs.replace_badge }}
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet pillow
+          cd work
+          python3 "${TOOLS}/make_badge_ktx.py" \
+            --template extract/UiAccountSteamBadge.ktx \
+            --png "${GITHUB_WORKSPACE}/assets/lingyicute.png" \
+            --etc2comp "${GITHUB_WORKSPACE}/etc2comp-bin/EtcTool" \
+            --out new-badge.ktx
+
+      - name: Assemble patched APK
+        run: |
+          set -euo pipefail
+          cd work
+          args=(--apk source.apk --out patched.apk --host "${{ steps.parse.outputs.origin }}")
+          [ -f new-classes3.dex ] && args+=(--dex new-classes3.dex)
+          [ -f new.arsc ]         && args+=(--arsc new.arsc)
+          [ -f new-badge.ktx ]    && args+=(--badge-ktx new-badge.ktx)
+          # 顺序固定为：换条目 -> 改 dex 主机名 -> 改 libBootloader.so (工具内部保证)
+          python3 "${TOOLS}/build_private_client.py" "${args[@]}" | tee build-report.json
+          ls -lh patched.apk
+          # 源包和中间文件不再需要，腾出磁盘
+          rm -rf source.apk extract new-classes3.dex new.arsc new-badge.ktx
+
+      # build_private_client.py 用 Python zipfile 重写 APK。
+      # zipfile 的 ZIP64_LIMIT 是 2GiB-1 (而不是 zip 规范的 4GiB)，APK 达到 2.8GB 时
+      # 会写出 ZIP64 EOCD / ZIP64 locator / 0xFFFFFFFF 占位的中央目录项。
+      # zipalign 和 apksigner (apksig) 都不支持 ZIP64，于是报
+      #   "Unable to open 'patched.apk' as zip archive: Success"。
+      # 这里把 patched.apk 原样搬运 (不解压、不重压缩) 成普通 (非 ZIP64) zip，
+      # 同时保持 .so 16KiB / 其它 stored 条目 4 字节对齐。
+      - name: Normalize ZIP layout (drop ZIP64 for zipalign/apksigner)
+        run: |
+          set -euo pipefail
+          cd work
+          python3 - <<'PY'
+          import struct, sys, zipfile, shutil, os
+
+          SRC, DST = "patched.apk", "normalized.apk"
+          LIMIT = 0xFFFFFFFF
+          CHUNK = 8 * 1024 * 1024
+
+          def align_for(name):
+              return 16384 if name.endswith(".so") else 4
+
+          def pad_extra(pos, header_len, align):
+              pad = (-(pos + header_len)) % align
+              if pad == 0:
+                  return b""
+              if pad < 4:
+                  pad += align
+              return struct.pack("<HH", 0xD935, pad - 4) + bytes(pad - 4)
+
+          def dos_dt(dt):
+              y, mo, d, h, mi, s = dt
+              y = max(y, 1980)
+              return ((h << 11) | (mi << 5) | (s // 2)), (((y - 1980) << 9) | (mo << 5) | d)
+
+          with zipfile.ZipFile(SRC) as zin, open(SRC, "rb") as raw, open(DST, "wb") as out:
+              infos = zin.infolist()
+              if len(infos) >= 0xFFFF:
+                  sys.exit("too many entries for a non-ZIP64 archive")
+              cd = []
+              for info in infos:
+                  name = info.filename.encode("utf-8")
+                  is_dir = info.is_dir()
+                  csize, usize = info.compress_size, info.file_size
+                  if csize >= LIMIT or usize >= LIMIT:
+                      sys.exit(f"entry {info.filename} is >= 4GiB, real ZIP64 would be required")
+                  # 读原本地头，找到数据起点
+                  raw.seek(info.header_offset)
+                  h = raw.read(30)
+                  if h[:4] != b"PK\x03\x04":
+                      sys.exit(f"bad local header for {info.filename}")
+                  nlen, elen = struct.unpack_from("<HH", h, 26)
+                  data_off = info.header_offset + 30 + nlen + elen
+
+                  pos = out.tell()
+                  if pos >= LIMIT:
+                      sys.exit("archive exceeds 4GiB, real ZIP64 would be required")
+                  extra = b""
+                  if info.compress_type == zipfile.ZIP_STORED and not is_dir:
+                      extra = pad_extra(pos, 30 + len(name), align_for(info.filename))
+                  flags = 0x800 if any(b > 127 for b in name) else 0
+                  t, d = dos_dt(info.date_time)
+                  out.write(struct.pack("<4sHHHHHIIIHH", b"PK\x03\x04", 20, flags,
+                                        info.compress_type, t, d, info.CRC, csize, usize,
+                                        len(name), len(extra)))
+                  out.write(name)
+                  out.write(extra)
+                  data_pos = out.tell()
+                  raw.seek(data_off)
+                  left = csize
+                  while left:
+                      buf = raw.read(min(CHUNK, left))
+                      if not buf:
+                          sys.exit(f"unexpected EOF while copying {info.filename}")
+                      out.write(buf)
+                      left -= len(buf)
+                  if info.compress_type == zipfile.ZIP_STORED and not is_dir:
+                      a = align_for(info.filename)
+                      if data_pos % a:
+                          sys.exit(f"alignment error for {info.filename}")
+                  cd.append((info, name, flags, t, d, csize, usize, pos))
+
+              cd_start = out.tell()
+              for info, name, flags, t, d, csize, usize, pos in cd:
+                  out.write(struct.pack("<4sHHHHHHIIIHHHHHII", b"PK\x01\x02",
+                                        (info.create_system << 8) | 20, 20, flags,
+                                        info.compress_type, t, d, info.CRC, csize, usize,
+                                        len(name), 0, 0, 0, info.internal_attr,
+                                        info.external_attr & 0xFFFFFFFF, pos))
+                  out.write(name)
+              cd_end = out.tell()
+              if cd_start >= LIMIT or cd_end >= LIMIT:
+                  sys.exit("archive exceeds 4GiB, real ZIP64 would be required")
+              out.write(struct.pack("<4sHHHHIIH", b"PK\x05\x06", 0, 0, len(cd), len(cd),
+                                    cd_end - cd_start, cd_start, 0))
+
+          # 结果必须能被 Python 读回，并且不含 ZIP64 结构
+          with zipfile.ZipFile(DST) as z:
+              assert len(z.infolist()) == len(infos)
+          with open(DST, "rb") as f:
+              f.seek(-22, 2)
+              assert f.read(4) == b"PK\x05\x06"
+          os.replace(DST, SRC)
+          print(f"normalized {len(infos)} entries, {os.path.getsize(SRC)} bytes, no ZIP64 records")
+          PY
+          ls -lh patched.apk
+
+      - name: Align and sign APK
+        if: ${{ inputs.sign_apk }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd work
+
+          BT_DIR="$(ls -d "${ANDROID_HOME}"/build-tools/* | sort -V | tail -n 1)"
+          echo "Using build-tools: ${BT_DIR}"
+
+          # 与 apkm.yml 一致：有仓库 secrets 则用自己的密钥，否则临时生成 debug 密钥
+          if [ -n "${KEYSTORE_BASE64:-}" ] && [ -n "${KEYSTORE_PASSWORD:-}" ] && [ -n "${KEY_ALIAS:-}" ]; then
+            echo "Using keystore from repository secrets"
+            echo "${KEYSTORE_BASE64}" | base64 -d > release.keystore
+            KS_PASS="${KEYSTORE_PASSWORD}"
+            KS_ALIAS="${KEY_ALIAS}"
+            K_PASS="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+          else
+            echo "No keystore secrets found, generating a throwaway debug keystore"
+            KS_PASS="android"
+            KS_ALIAS="debug"
+            K_PASS="android"
+            keytool -genkeypair -v -keystore release.keystore \
+              -storepass "${KS_PASS}" -keypass "${K_PASS}" \
+              -alias "${KS_ALIAS}" -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+          # build_private_client.py 已经还原了 .so 的 16KiB 对齐和 resources.arsc 的 4 字节对齐。
+          # 新版 zipalign 支持 -P 16 (16KiB 页对齐)，可以安全再跑一遍；
+          # 旧版 zipalign 的 -p 只按 4KiB 对齐，会破坏 16KiB 布局，所以只校验、通过就不动。
+          # 注意：不能写成 `zipalign 2>&1 | grep -q`。zipalign 无参数时退出码非 0，
+          # 且 grep -q 提前退出会让它 SIGPIPE，在 pipefail 下条件恒为假，
+          # 会误走 `zipalign -c` 分支。先把 usage 存进变量再匹配。
+          ZA_USAGE="$("${BT_DIR}/zipalign" 2>&1 || true)"
+          if grep -q -- ' -P ' <<< "${ZA_USAGE}"; then
+            ZA_P16=true
+          else
+            ZA_P16=false
+          fi
+          echo "zipalign supports -P 16: ${ZA_P16}"
+
+          # patched.apk 已由上一步规整为非 ZIP64 且已按 16KiB(.so)/4B 对齐。
+          if [ "${ZA_P16}" = "true" ] && "${BT_DIR}/zipalign" -c -P 16 4 patched.apk; then
+            echo "patched.apk 已满足 16KiB/4B 对齐，无需再次 zipalign"
+            mv patched.apk aligned.apk
+          elif [ "${ZA_P16}" = "true" ] && "${BT_DIR}/zipalign" -P 16 -f 4 patched.apk aligned.apk; then
+            echo "zipalign -P 16 完成"
+            rm -f patched.apk
+          elif [ "${ZA_P16}" = "false" ] && "${BT_DIR}/zipalign" -c 4 patched.apk; then
+            echo "zipalign 太旧不支持 -P 16，但 patched.apk 已满足 4 字节对齐，直接签名"
+            mv patched.apk aligned.apk
+          else
+            # zipalign 对 >2GiB 文件可能仍打不开；上一步已自行保证对齐，
+            # 不要再用旧版 -p (只按 4KiB 对齐，会破坏 16KiB 布局)，直接交给 apksigner。
+            echo "::warning::zipalign 无法校验/处理该文件，沿用上一步自行完成的对齐直接签名"
+            mv patched.apk aligned.apk
+          fi
+          rm -f patched.apk
+
+          "${BT_DIR}/apksigner" sign \
+            --ks release.keystore \
+            --ks-pass "pass:${KS_PASS}" \
+            --ks-key-alias "${KS_ALIAS}" \
+            --key-pass "pass:${K_PASS}" \
+            --out signed.apk \
+            aligned.apk
+          "${BT_DIR}/apksigner" verify --verbose signed.apk
+          mv signed.apk final.apk
+          rm -f release.keystore aligned.apk
+
+      - name: Use unsigned APK as final
+        if: ${{ !inputs.sign_apk }}
+        run: mv work/patched.apk work/final.apk
+
+      - name: Prepare release files
+        id: prep
+        env:
+          HAS_KEYSTORE: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        run: |
+          set -euo pipefail
+          cd work
+
+          SRC_BASE="${SRC_NAME%.apk}"
+          NAME_IN="${OUTPUT_NAME:-${SRC_BASE}-private}"
+          # 与 apkm.yml 相同的文件名清洗：开头的 - 会被当成选项，开头的 . 会变隐藏文件
+          SAFE_NAME="$(printf '%s' "${NAME_IN}" | tr -c 'A-Za-z0-9._-' '_' | sed 's/^[_.-]*//; s/_*$//')"
+          [ -n "${SAFE_NAME}" ] || SAFE_NAME="app-private"
+          FILE="${SAFE_NAME}-run${RUN_NUMBER}.apk"
+          mv final.apk "${FILE}"
+
+          SHA256="$(sha256sum "${FILE}" | cut -d' ' -f1)"
+          SIZE="$(du -h "${FILE}" | cut -f1)"
+
+          # 与 apkm.yml 一致：>= 2GiB 时按 2046MiB 切片，绕开 GitHub Release 单文件 2GiB 上限。
+          mkdir -p release-files
+          FILE_SIZE="$(stat -c%s "${FILE}")"
+          LIMIT=$((2 * 1024 * 1024 * 1024))
+          if [ "${FILE_SIZE}" -ge "${LIMIT}" ]; then
+            echo "文件大小为 ${FILE_SIZE} 字节，大于等于 2GiB，开始分割..."
+            split -b 2046M -d -a 2 "${FILE}" "release-files/${FILE}.part"
+            SPLIT=true
+          else
+            echo "文件大小为 ${FILE_SIZE} 字节，小于 2GiB，无需分割。"
+            ln "${FILE}" "release-files/${FILE}"
+            SPLIT=false
+          fi
+          ls -lh release-files
+
+          {
+            echo "Patched client for a private server (see [tools/client_patch](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/tree/${GITHUB_SHA}/tools/client_patch))."
+            echo
+            echo "- Source release: ${SOURCE_URL%%\?*}"
+            echo "- Source file: \`${SRC_NAME}\`"
+            echo "- Source SHA-256: \`${SRC_SHA256}\`"
+            echo "- File: \`${FILE}\` (${SIZE})"
+            echo "- SHA-256: \`${SHA256}\`"
+            echo "- Host: \`${{ steps.parse.outputs.origin }}\`"
+            echo "- Customized login list: \`${CUSTOMIZE_LOGIN}\` (hidden: \`${HIDE_TYPES}\`, text: \`${LOGIN_TEXT}\`, badge: \`${REPLACE_BADGE}\`)"
+            echo "- Signed: \`${SIGN_APK}\`"
+            echo "- Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            if [ "${SIGN_APK}" = "true" ] && [ "${HAS_KEYSTORE}" != "true" ]; then
+              echo
+              echo "> [!Warning]"
+              echo ">"
+              echo "> 未配置 KEYSTORE_* secrets，本次使用的是临时生成的 debug 密钥，签名与每次构建都不同，无法覆盖安装旧版本。"
+            fi
+            if [ "${SPLIT}" = "true" ]; then
+              echo
+              echo "> [!Tip]"
+              echo ">"
+              echo "> APK 大于等于 2GiB，已被分割为多个 \`.part\` 文件。请下载**所有**分片后在本地合并 (merge all parts locally):"
+              echo ">"
+              echo "> - Linux/macOS: \`cat ${FILE}.part* > ${FILE}\`"
+              echo "> - Windows: \`copy /b ${FILE}.part* ${FILE}\`"
+              echo ">"
+              echo "> 合并后可用上面的 SHA-256 校验。"
+            fi
+          } > release-notes.md
+
+          echo "file=work/${FILE}" >> "$GITHUB_OUTPUT"
+          echo "name=${FILE}" >> "$GITHUB_OUTPUT"
+          echo "split=${SPLIT}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload workflow artifact
+        if: ${{ inputs.upload_artifact }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.prep.outputs.name }}
+          path: ${{ steps.prep.outputs.file }}
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Publish GitHub Release
+        run: |
+          set -euo pipefail
+          TAG="client-run-${RUN_NUMBER}"
+          # 重跑 (Re-run jobs) 时 run_number 不变，同名 Release 已存在会让 gh 报错；先删旧的再建。
+          if gh release view "${TAG}" --repo "${GITHUB_REPOSITORY}" > /dev/null 2>&1; then
+            echo "Release ${TAG} already exists (re-run), deleting it first."
+            gh release delete "${TAG}" --repo "${GITHUB_REPOSITORY}" --cleanup-tag --yes
+          fi
+          shopt -s nullglob
+          assets=(work/release-files/*)
+          if [ "${#assets[@]}" -eq 0 ]; then
+            echo "::error::work/release-files/ 是空的，没有任何文件可以发布"
+            exit 1
+          fi
+          gh release create "${TAG}" "${assets[@]}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --target "${GITHUB_SHA}" \
+            --title "Client run #${RUN_NUMBER} - ${{ steps.prep.outputs.name }}" \
+            --notes-file work/release-notes.md
+          echo "Released: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/releases/tag/${TAG}" >> "$GITHUB_STEP_SUMMARY"

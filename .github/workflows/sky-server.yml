@@ -1,0 +1,137 @@
+name: Sky server
+
+on:
+  workflow_dispatch:
+    inputs:
+      udp_public_uri:
+        description: 'Localtonet UDP endpoint host:port (overrides secret SKY_UDP_PUBLIC_URI)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sky-server
+  cancel-in-progress: true
+
+jobs:
+  serve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      CLOUDFLARE_TUNNEL_TOKEN: ${{ secrets.secret1 || secrets.CLOUDFLARE_TUNNEL_TOKEN }}
+      LOCALTONET_AUTHTOKEN: ${{ secrets.secret2 || secrets.LOCALTONET_AUTHTOKEN }}
+      SKY_ADMIN_PASSWORD: ${{ secrets.SKY_ADMIN_PASSWORD }}
+      SKY_UDP_PUBLIC_URI_SECRET: ${{ secrets.SKY_UDP_PUBLIC_URI }}
+      UDP_PUBLIC_URI_INPUT: ${{ inputs.udp_public_uri }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+
+      - name: Test
+        run: npm test
+
+      - name: Install cloudflared and localtonet
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /tmp/cloudflared
+          sudo install -m 0755 /tmp/cloudflared /usr/local/bin/cloudflared
+
+          curl -fsSL https://localtonet.com/download/localtonet-linux-x64.zip -o /tmp/localtonet.zip
+          rm -rf /tmp/localtonet
+          unzip -q /tmp/localtonet.zip -d /tmp/localtonet
+          sudo install -m 0755 /tmp/localtonet/localtonet /usr/local/bin/localtonet
+
+      - name: Validate configuration
+        run: |
+          set -euo pipefail
+          [ -n "$CLOUDFLARE_TUNNEL_TOKEN" ] || { echo "::error::Missing secret secret1 (or CLOUDFLARE_TUNNEL_TOKEN)"; exit 1; }
+          [ -n "$LOCALTONET_AUTHTOKEN" ] || { echo "::error::Missing secret secret2 (or LOCALTONET_AUTHTOKEN)"; exit 1; }
+          [[ "$LOCALTONET_AUTHTOKEN" =~ ^[^[:space:]]{33}$ ]] || { echo "::error::Localtonet AuthToken must be 33 characters"; exit 1; }
+          [ -n "$SKY_ADMIN_PASSWORD" ] || { echo "::error::Missing secret SKY_ADMIN_PASSWORD (at least 10 characters)"; exit 1; }
+          [ "${#SKY_ADMIN_PASSWORD}" -ge 10 ] || { echo "::error::Secret SKY_ADMIN_PASSWORD must be at least 10 characters"; exit 1; }
+
+          UDP_PUBLIC_URI="${UDP_PUBLIC_URI_INPUT:-$SKY_UDP_PUBLIC_URI_SECRET}"
+          [ -n "$UDP_PUBLIC_URI" ] || { echo "::error::Set the udp_public_uri input or secret SKY_UDP_PUBLIC_URI to the Localtonet UDP host:port"; exit 1; }
+          [[ "$UDP_PUBLIC_URI" =~ ^[^:[:space:]/]+:[0-9]{1,5}$ ]] || { echo "::error::UDP endpoint must be host:port, e.g. example.localto.net:12345"; exit 1; }
+          udp_port=$((10#${UDP_PUBLIC_URI##*:}))
+          (( udp_port >= 1 && udp_port <= 65535 )) || { echo "::error::UDP endpoint port must be 1-65535"; exit 1; }
+
+          echo "SKY_UDP_PUBLIC_URI=$UDP_PUBLIC_URI" >> "$GITHUB_ENV"
+          {
+            echo "### Sky server"
+            echo "- HTTP: cloudflared tunnel (route its public hostname to http://127.0.0.1:8080)"
+            echo "- UDP: Localtonet endpoint \`$UDP_PUBLIC_URI\` (UDP tunnel targets 127.0.0.1:19133)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run server, cloudflared and localtonet
+        run: |
+          set -euo pipefail
+          mkdir -p logs data
+          export SKY_PORT=8080
+          export SKY_UDP_PORT=19133
+          export SKY_DATA="$PWD/data/data.json"
+
+          bash -c 'exec node server.js' > logs/server.log 2>&1 &
+          SERVER_PID=$!
+
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8080/healthz >/dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            kill -0 "$SERVER_PID" 2>/dev/null || break
+            sleep 1
+          done
+          if [ "$ready" != 1 ]; then
+            echo "::error::Sky server failed to become ready"
+            cat logs/server.log || true
+            exit 1
+          fi
+
+          # Separate shells so both tunnels run independently alongside the server.
+          bash -c 'exec cloudflared tunnel run --token "$CLOUDFLARE_TUNNEL_TOKEN"' > logs/cloudflared.log 2>&1 &
+          CLOUDFLARED_PID=$!
+          LOCALTONET_AUTO_UPDATE=0 bash -c 'exec localtonet --headless --authtoken "$LOCALTONET_AUTHTOKEN" --ephemeral-token' > logs/localtonet.log 2>&1 &
+          LOCALTONET_PID=$!
+
+          cleanup() {
+            kill "$SERVER_PID" "$CLOUDFLARED_PID" "$LOCALTONET_PID" 2>/dev/null || true
+            wait "$SERVER_PID" "$CLOUDFLARED_PID" "$LOCALTONET_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          trap 'exit 130' INT TERM
+
+          sleep 3
+          for pid in "$SERVER_PID" "$CLOUDFLARED_PID" "$LOCALTONET_PID"; do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              echo "::error::A server/tunnel process exited during startup"
+              for f in logs/server.log logs/cloudflared.log logs/localtonet.log; do
+                echo "----- $f -----"
+                tail -n 80 "$f" || true
+              done
+              exit 1
+            fi
+          done
+
+          echo "Sky server is running. Cancel this workflow run to stop it."
+
+          set +e
+          wait -n "$SERVER_PID" "$CLOUDFLARED_PID" "$LOCALTONET_PID"
+          status=$?
+          set -e
+
+          echo "::error::A server/tunnel process exited (status $status); stopping."
+          for f in logs/server.log logs/cloudflared.log logs/localtonet.log; do
+            echo "----- $f -----"
+            tail -n 100 "$f" || true
+          done
+          exit 1
