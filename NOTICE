@@ -1,0 +1,12 @@
+Third-party code
+================
+
+udp/ is derived from XYSKY-UDP (that-sky-project, upstream commit
+d38cb30458585cb391b6d5b2fa0aebf7087ed8af), licensed under AGPL-3.0 and trimmed
+down to a single-room server.
+
+Dependencies:
+  - sky-enet (MIT): ENet binding
+  - ws (MIT): WebSocket server
+
+The whole project is licensed under AGPL-3.0; see LICENSE.
