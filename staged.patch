@@ -1,0 +1,1096 @@
+diff --git a/.github/workflows/patch-client.yml b/.github/workflows/patch-client.yml
+index 2963d68..32b3429 100644
+--- a/.github/workflows/patch-client.yml
++++ b/.github/workflows/patch-client.yml
+@@ -39,7 +39,7 @@ on:
+         default: "登录 梨のSky"
+         type: string
+       replace_badge:
+-        description: "用 assets/lingyicute.png 替换登录行图标 (需要编译 etc2comp，首次较慢)"
++        description: "用 assets/logo.png 替换登录行图标 (需要编译 etc2comp，首次较慢)"
+         required: false
+         default: true
+         type: boolean
+@@ -313,7 +313,7 @@ jobs:
+           cd work
+           python3 "${TOOLS}/make_badge_ktx.py" \
+             --template extract/UiAccountSteamBadge.ktx \
+-            --png "${GITHUB_WORKSPACE}/assets/lingyicute.png" \
++            --png "${GITHUB_WORKSPACE}/assets/logo.png" \
+             --etc2comp "${GITHUB_WORKSPACE}/etc2comp-bin/EtcTool" \
+             --out new-badge.ktx
+ 
+diff --git a/README.md b/README.md
+index e932fe5..61b5ef4 100644
+--- a/README.md
++++ b/README.md
+@@ -2,12 +2,14 @@
+ 
+ 给最多 8 位好友一起玩的 Sky: Children of the Light **0.35.6**（build 433304）私人服务器。
+ 
++- 默认老号：跳过新手引导，默认家在云巢（MainStreet），全部地图/传送门解锁。
+ - 全部服饰和先祖树物品默认解锁，蜡烛 520、光翼 299。
+ - 一个 Node.js 进程，一个 JSON 数据文件，没有数据库。
+-- 自带网页控制台：建账号、改密码、管理好友。
++- 自带网页控制台：建账号、改密码、管理好友。项目保持邀请制，只允许控制台创建的账号通过网页登录；客户端本地/游客登录和自助建号一律拒绝。
+ - 单个联机房间，UDP（ENet），最多 8 人。
++- 登录画面和改包工具的登录入口使用 `assets/logo.png`。
+ 
+-> 非官方项目，与 thatgamecompany 无关，不含任何游戏文件。你需要自备安装包，并用 [`tools/client_patch`](tools/client_patch/README.md) 把它指向你的服务器。
++> 非官方项目，与 thatgamecompany 无关，不含游戏安装包或数据文件。你需要自备安装包，并用 [`tools/client_patch`](tools/client_patch/README.md) 把它指向你的服务器。
+ 
+ ## 快速开始
+ 
+@@ -22,7 +24,7 @@ SKY_UDP_PUBLIC_URI=你的IP:19133 SKY_ADMIN_PASSWORD=至少十位的管理密码
+ 
+ 1. 打开 `http://服务器:29133/admin`，用户名随意，密码是 `SKY_ADMIN_PASSWORD`。
+ 2. 在控制台创建玩家账号（密码 8–128 位），并把好友互相加上。游戏内不能注册。
+-3. 玩家在游戏里点唯一的网页登录入口，输入账号密码即可。
++3. 玩家在游戏里点唯一的网页登录入口，输入账号密码即可；客户端的本地/游客登录会被服务端拒绝。
+ 
+ 需要放行的端口：**TCP 29133**（账号与控制台）和 **UDP 19133**（联机房间）。
+ 
+@@ -56,6 +58,7 @@ SKY_UDP_PUBLIC_URI=你的IP:19133 SKY_ADMIN_PASSWORD=至少十位的管理密码
+ 
+ ## 安全机制
+ 
++- **账号准入**：邀请制，只能在控制台建号；`/account/auth/create` 和 `type=Local` 登录一律返回 403，客户端无法创建或恢复本地游客账号。
+ - **控制台**：HTTP Basic 认证。同一 IP 连续输错 10 次，锁定 15 分钟。
+ - **玩家登录**：同一「用户名 + IP」连续输错 5 次，锁定 15 分钟；同一 IP 累计输错 30 次也会锁定 15 分钟。
+ - **入房令牌**：UDP 端口是公开的，好友之间又能看到彼此的 uuid，所以入房还要出示账号专属的 32 字节令牌。重新登录或改密码后，旧令牌立即失效。10 秒内没完成入房的连接会被断开。
+diff --git a/assets/defaults.json b/assets/defaults.json
+new file mode 100644
+index 0000000..2e356f4
+--- /dev/null
++++ b/assets/defaults.json
+@@ -0,0 +1 @@
++{"latest_build_version":{"latest_build_version":433304,"min_gpu_rating":540,"maintenance_mode":false,"maintenance_msg":"","app_store_uri":"https://play.google.com/store/apps/details?id=com.tgc.sky.android","tos":{"version":4,"tos_url":"https://legal.thatskygame.com/?p=hc/en/17-sky-children-of-the-light/faq/945-%E6%9C%80%E7%BB%88%E7%94%A8%E6%88%B7%E8%AE%B8%E5%8F%AF%E5%8D%8F%E8%AE%AE-%E6%9C%8D%E5%8A%A1%E6%9D%A1%E6%AC%BE/","pp_url":"https://legal.thatskygame.com/?p=hc/en/17-sky-children-of-the-light/faq/944-%E9%9A%90%E7%A7%81%E6%94%BF%E7%AD%96/"},"cs_enabled":false,"cs_db_enabled":false,"country_code":"SG"},"vars":{"ab_mainstreet_balance":0,"ab_mainstreet_enabled":1,"affinity_line_of_sight_mode":1,"afk_time":120,"analytics_charge_interval":2,"analytics_ping_distance":10,"analytics_ping_interval":30,"app_review_orbit":1,"app_review_rain":1,"aurora_apple_music_url":"https://apple.co/Sky-Concert-In-The-Light","awardshow_wax_enabled":1,"awardshow_wax_max_delay":20,"beta_mode":0,"c_max_friend_pages":6,"candle_forge_cost":150,"carl":"06609880-a195-44c1-81f9-7958e0199efa","challenge_attempts_to_rank":10,"challenge_reward_easy":13,"challenge_reward_hard":90,"challenge_reward_medium":45,"challenge_reward_new":40,"challenge_reward_trivial":0,"challenge_rewards_enabled":1,"challenge_win_percent_easy":70,"challenge_win_percent_hard":3,"challenge_win_percent_medium":40,"challenge_win_percent_trivial":95,"chat_favorites_cooldown_global":0,"chat_favorites_cooldown_self":5,"chat_server_enabled":1,"client_request_analytics_filter":"quest,trust,give_candle,claim_message_gift","client_socket_analytics_filter":"trust_gain,group_maxed_out,target_maxed_out","collectible_dup_interval_sec":7200,"collectible_dup_wax_reward":0,"color_large_plants_wax_count":26,"color_medium_plants_wax_count":10,"color_small_plants_wax_count":3,"dailyquestgiver":"472f7381-4a46-4c05-84d8-66a777556066","disabled_items_list":1,"diving_time":60,"dont_detach_meditating_players":0,"dye_forge_cost":30,"dye_menu_scroll_increments":1,"dye_pickup_cap":2970,"dye_slot_base_count":2,"dye_slot_upgrade_costs_1":"heart:1,heart:4","dye_slot_upgrade_costs_2":"heart:2,heart:5","dye_slot_upgrade_costs_3":"heart:3,heart:6","dye_slot_upgrade_costs_4":"heart:4,heart:7","emote_favorites_show_delay":225,"enable_afk_wax_pickups":0,"enable_ap24_extras":1,"enable_ar_camera":1,"enable_audience_spotlight":1,"enable_automated_tests_popup":1,"enable_autoskip_cutscenes":1,"enable_broadcast_follow":1,"enable_broadcast_superlike":1,"enable_buddy_requests":1,"enable_calendar_board_button":1,"enable_client_request_analytics":1,"enable_constellation_list_view":1,"enable_constellation_revisions":1,"enable_consume_spell_on_create":1,"enable_diminishing_returns":1,"enable_dye_alt_meters":1,"enable_dye_crafting":1,"enable_dye_currency_ui":1,"enable_dye_slot_upgrades":1,"enable_emote_favorites":1,"enable_emote_favorites_chat":1,"enable_emote_favorites_tutorial":1,"enable_external_rewards":1,"enable_facebook_shrine":0,"enable_feed_boat_upgrades":1,"enable_feed_comments":1,"enable_feed_comments_toggle":1,"enable_feed_curated_refresh":1,"enable_feed_follow":1,"enable_feed_new_creation_flow":1,"enable_feed_new_ui":1,"enable_feed_peek_over_shoulder":1,"enable_feed_superlike":1,"enable_friend_soft_delete":1,"enable_inbox":1,"enable_instagram_shrine":1,"enable_joint_damage_system":1,"enable_load_preference_level":1,"enable_map_anywhere":1,"enable_map_menu":1,"enable_map_shrines":1,"enable_max_friend_popup":1,"enable_message_boat_on_land":1,"enable_multiplayer_memory":1,"enable_nest_home_choice":1,"enable_nest_volume_upgrades":1,"enable_networked_handhold_warps":1,"enable_penpal":1,"enable_penpal_wall":1,"enable_photo_mode_drone":1,"enable_placeable_clipping":1,"enable_placeable_dye_system":1,"enable_placeable_sequencer":1,"enable_placeables_in_memory":1,"enable_portrait_mode":1,"enable_profile_personality":1,"enable_profile_system":1,"enable_prop_dyeing_ui":1,"enable_prop_upgrade_count":1,"enable_recording_candle":1,"enable_resource_sync":1,"enable_shared_memory_duets":1,"enable_shared_space_challenges":1,"enable_speech_to_chat":1,"enable_spell_categories":1,"enable_stage":1,"enable_stage_placement_count":1,"enable_stage_prairie_hub":1,"enable_stage_tgc_office":1,"enable_stage_volume_mode":1,"enable_star_nfc":1,"enable_starboard_display":1,"enable_storm_end_death_march":1,"enable_stream_recording":1,"enable_superlike_multi_reward":1,"enable_tgui_chatlog":1,"enable_tgui_statecounter":1,"enable_tot_treasure_backend":1,"enable_trust_fogofwar":1,"enable_twitter_shrine":1,"enable_vertical_sheet_menu":1,"enable_web_remote":1,"enable_web_remote_other":1,"enable_web_remote_ps4":1,"enable_web_remote_switch":1,"feed_translation_enabled":1,"flightmode_revisions_controls":1,"flightmode_revisions_ui":1,"full_afk_time":600,"gift_heart_wax_count":5,"gift_min_level_required":"RainEnd","gift_wax_count":5,"heart_forge_cost":300,"iap_gift_min_friendship_days":3,"iap_gift_min_level_required":"RainEnd","level_storm":1,"longer_shared_memory_time_limit":120,"mainstreet_spirit_dailies":1,"message_boat_cost":1,"message_boat_spell":"message_boat","message_crane_spell":"message_crane","message_crane_upgrade_cost":1,"message_gondola_spell":"message_gondola","message_gondola_upgrade_cost":1,"message_lantern_spell":"message_lantern","message_lantern_upgrade_cost":1,"message_lotus_spell":"message_lotus","message_lotus_upgrade_cost":1,"metaloop":1,"minimum_gpu_rating":540,"onboarding_mainstreet_00":1,"past_collectibles_enabled":1,"penpal_send_cost":1,"personality_quiz_answers":"0ENM0FGA0BIO0AKN0BJE0OMP0FLC0IAD0DHB0EPI0OJK0LMP0NFE0MCH","pickup_interval_sec":79200,"presence_recommendation_minimum":50,"prestige_forge_cost":4,"push_notifications_enabled":1,"realm_gate_daily_quest_marker":1,"require_linked_heartgift":1,"require_linked_superlike":1,"season_candle_forge_cost":12,"serendipity_match":1,"shared_memory_cost":1,"shared_memory_spell":"memory_candle","shared_space_cost":1,"shared_space_grid_resolution":6,"shared_space_spell":"sharedspace_candle","shop_enabled":1,"snorkel_diving_time_add":15,"stage_claim_time":300,"story_space_reroute_override":0,"system_achievements":1,"test_dawn_revamp_01":1,"translation_enabled":1,"trust_client_relationships":1,"trust_client_spirits":1,"trust_companion":1,"trust_group_activity_enabled":1,"trust_only_friends":1,"trust_p2p_daily_quest_activity":"player_daily_quest","trust_ui_scale_ps":140,"trust_validate_level":1,"video_afk_time":2400,"websocket_enabled":1,"welcome":"8d1a1882-cfb8-4c00-a134-daa449388799"},"motd":{"motd":"何不牵上朋友的手，让他领路？有时候，仅仅是享受在一起的时光，就充满了美好。","motd_title":"每日灵感","motd_timestamp":1797484140,"motd_version":433304,"motd_buttons":[{"url":"https://www.tiktok.com/@thatskygame","img":"Icon_tiktok"},{"url":"https://www.instagram.com/thatskygame/?hl=en","img":"Icon_instagram"},{"url":"https://www.facebook.com/thatskygame/","img":"Icon_facebook"},{"url":"https://discord.gg/thatskygame","img":"Icon_discord"}],"motd_season_end":1798790400},"forge_rates":[{"source_type":"wax","current_tier":26,"current_level":4,"tier_completion":0.0,"level_completion":0.0,"level_tier_index":0,"level_tier_count":5,"reset_acknowledged":false,"enabled":true},{"source_type":"color_yellow_wax","current_tier":4,"current_level":1,"tier_completion":0.0,"level_completion":0.0,"level_tier_index":0,"level_tier_count":3,"reset_acknowledged":false,"enabled":true},{"source_type":"color_white_wax","current_tier":2,"current_level":1,"tier_completion":0.0,"level_completion":0.0,"level_tier_index":0,"level_tier_count":1,"reset_acknowledged":false,"enabled":true},{"source_type":"color_red_wax","current_tier":5,"current_level":1,"tier_completion":0.0,"level_completion":0.0,"level_tier_index":0,"level_tier_count":4,"reset_acknowledged":false,"enabled":true},{"source_type":"color_magenta_wax","current_tier":4,"current_level":1,"tier_completion":0.0,"level_completion":0.0,"level_tier_index":0,"level_tier_count":3,"reset_acknowledged":false,"enabled":true},{"source_type":"color_green_wax","current_tier":5,"current_level":1,"tier_completion":0.0,"level_completion":0.0,"level_tier_index":0,"level_tier_count":4,"reset_acknowledged":false,"enabled":true},{"source_type":"color_cyan_wax","current_tier":4,"current_level":1,"tier_completion":0.0,"level_completion":0.0,"level_tier_index":0,"level_tier_count":3,"reset_acknowledged":false,"enabled":true},{"source_type":"color_blue_wax","current_tier":5,"current_level":1,"tier_completion":0.0,"level_completion":0.0,"level_tier_index":0,"level_tier_count":4,"reset_acknowledged":false,"enabled":true},{"source_type":"color_black_wax","current_tier":2,"current_level":1,"tier_completion":0.0,"level_completion":0.0,"level_tier_index":0,"level_tier_count":1,"reset_acknowledged":false,"enabled":true}],"collectibles":[{"id":"flame","used":true,"candle_space":true,"carrying":false,"level":1,"permanent_level":0},{"id":"home","used":true,"candle_space":true,"carrying":false,"level":1,"permanent_level":0},{"id":"normal","used":true,"candle_space":true,"carrying":false,"level":1,"permanent_level":0},{"id":"presence","used":true,"candle_space":true,"carrying":false,"level":1,"permanent_level":0},{"id":"sit","used":true,"candle_space":true,"carrying":false,"level":1,"permanent_level":0},{"id":"skykid","used":true,"candle_space":true,"carrying":false,"level":1,"permanent_level":0}],"buffs_sign":"8f69fe26a57b61ea2cf6ea64b610bf8a217e638ba86e2fd43895b40ac7a724e4","surveys":[{"id":"season_32_end","hint_text":"hint_questionnaire_00","system_id":"V969CVG","system_type":"SurveyMonkey","reward_id":"survey_season_32_end","bst_trigger":"friend_constellation","odds":1,"delay":0,"group_type":"multi_group"}],"trust_group_defs":[{"activity_group":"player_eden_run_symmetric","category":"weekly","max":200,"global_max":2500,"multiplier":1.0,"cap_cadence":"weekly"},{"activity_group":"player_gift","category":"immediate","max":-1,"global_max":-1,"multiplier":1.0,"cap_cadence":"uncapped"},{"activity_group":"player_interaction","category":"daily","max":160,"global_max":400,"multiplier":1.0,"cap_cadence":"daily"},{"activity_group":"player_unlock","category":"immediate","max":-1,"global_max":-1,"multiplier":1.0,"cap_cadence":"uncapped"},{"activity_group":"spirit_companion","category":"immediate","max":100,"global_max":100,"multiplier":1.0,"cap_cadence":"daily"},{"activity_group":"spirit_interaction","category":"daily","max":5,"global_max":10,"multiplier":1.0,"cap_cadence":"daily"},{"activity_group":"spirit_quest_complete","category":"immediate","max":500,"global_max":800,"multiplier":1.0,"cap_cadence":"daily"},{"activity_group":"spirit_unlock","category":"immediate","max":-1,"global_max":-1,"multiplier":1.0,"cap_cadence":"uncapped"},{"activity_group":"zero_trust_group","category":"immediate","max":0,"global_max":0,"multiplier":1.0,"cap_cadence":"uncapped"}],"quest_schedule":[{"epoch":1797408000,"quest_id":"cherry_sappling_sunset_01"},{"epoch":1797408000,"quest_id":"emote_with_players"},{"epoch":1797408000,"quest_id":"world_quest_sunset_village_peek"},{"epoch":1797408000,"quest_id":"visit_sunset_hotspring"},{"epoch":1797494400,"quest_id":"pickup_30_wax"},{"epoch":1797494400,"quest_id":"honk_at_players"},{"epoch":1797494400,"quest_id":"lightseeker3_dusk_graveyard"},{"epoch":1797494400,"quest_id":"visit_dusk_spitroast"}]}
+diff --git a/assets/lingyicute.png b/assets/lingyicute.png
+deleted file mode 100644
+index 830b724..0000000
+Binary files a/assets/lingyicute.png and /dev/null differ
+diff --git a/assets/logo.png b/assets/logo.png
+new file mode 100644
+index 0000000..e235f1d
+Binary files /dev/null and b/assets/logo.png differ
+diff --git a/docs/PROTOCOL.md b/docs/PROTOCOL.md
+index 48a2382..0791d05 100644
+--- a/docs/PROTOCOL.md
++++ b/docs/PROTOCOL.md
+@@ -4,11 +4,12 @@ Sky 0.35.6（build 433304）客户端与本服务器之间的通信格式。分
+ 
+ **可信度标记**
+ 
++- **【抓包已证实】** 0.35.6 客户端经调试代理连接官方服务器的 HTTP 抓包中直接观察到（257 条请求、77 个端点；没有 UDP 抓包）
+ - **【已证实】** 直接在样本的代码、字符串或数据中读到
+-- **【推断】** 静态分析得出，没有真机抓包
+-- **【未验证】** 来自上游实现，未在样本中核对
++- **【推断】** 静态分析得出
++- **【未验证】** 来自上游实现，未在样本或抓包中核对
+ 
+-**约定**：地址均为 `lib/arm64-v8a/libBootloader.so` 的虚拟地址。工具：jadx 1.5.1（反编译 `classes3.dex`）、[`tools/re`](../tools/re)（字符串交叉引用与 arm64 反汇编）。
++**约定**：地址均为 `lib/arm64-v8a/libBootloader.so` 的虚拟地址。工具：jadx 1.5.1（反编译 `classes3.dex`）、[`tools/re`](../tools/re)（字符串交叉引用与 arm64 反汇编）。HTTP 接口的字段形状以抓包为准；抓包中请求体普遍带 `user`、`user_id`、`session`，私服从 `x-session-token` 头、`session` 头或请求体的 `session` 取会话。
+ 
+ ## 目录
+ 
+@@ -33,35 +34,164 @@ Sky 0.35.6（build 433304）客户端与本服务器之间的通信格式。分
+ 
+ - 账号主机写死在 `BuildConfig.SKY_SERVER_HOSTNAME = "live.radiance.thatgamecompany.com"`（`classes3.dex`），REST、WebSocket、网页登录都由它拼出，固定 `https://…:443`。
+ - `OAuth.StartFlow` 用 WebView 打开 `https://<host>/account/auth/oauth_signin?type=<Type>&token=<推送token>`。之后每次导航，只要网址以 `https://<host>/account/auth/oauth_redirect` 开头，客户端就**自己用 HttpURLConnection 再 GET 一次**，把响应当 JSON 读取 `id`、`alias`、`token`（缺任何一个都算登录失败）。WebView 不显示这个响应。
+-- 类型字符串来自 `systemAccountTypeToString`：`Steam`、`Apple`、`Nintendo`、`Huawei`、`Sony`、`Twitch`、`Facebook`、`Google` 等。本服务只保留 `Steam`；原生请求里 `type` 可能是字符串 `Steam`，也可能是枚举值 12，服务端两者都接受。
++- 类型字符串来自 `systemAccountTypeToString`：`Steam`、`Apple`、`Nintendo`、`Huawei`、`Sony`、`Twitch`、`Facebook`、`Google` 等。私服只保留 Steam 网页登录；原生请求里 `type` 可能是字符串 `Steam`，也可能是枚举值 12，服务端两者都接受。
+ - 原生层还写死了 4 个官方地址：`skynet`、`support`，以及 StarWatch 的 OTP 创建与撤销（形如 `https://%s.radiance.thatgamecompany.com/starwatch/auth/api/v1/otp/*`）。
+ 
+-**`/account/auth/login`（原生层）【已证实】**
++**官方客户端实际登录路径【抓包已证实】**
+ 
+-- 请求字段（函数 0xf4cdc0 / 0xf4dc08 附近的字面量）：`type`、`external_credentials{id, signature}`、`user`、`device`、`key`。网页登录为 `type=Steam`，`signature` 是 `oauth_redirect` 返回的 `token`；回头设备则带 `user` + `device` + `key`。
+-- 响应读取 `result`（等于 `invalid` 即失败）、`authinfo{user, device, key, recovery_token}`，另认 `social_feed_id`、`n_friends`、`n_public`（可省略）。会话令牌通过 `x-session-token` 响应头传递。
+-- 0xf56198 直接读取 `deletion_requested_at` 与 `access_token`，所以响应里要带 `access_token`。未发现这条路径需要 `devicekey`。
+-- 原生层约有 150 个 `/account/*` 端点字符串（`strings libBootloader.so | grep '^/account/'`）。服务端没有实现的端点：`get_*` 返回空列表，其余返回 success。
++- 抓包中的新账号由原生层直接调用 `POST /account/auth/create`（`type:"Local"`，带 `device_name/device_token/device_key/sig/sig_ts/hashes/integrity` 等）创建，之后 3 次 `POST /account/auth/login` **全部是 `type:"Local"`**，请求带 `user`、`device`、`key`（以及同样的设备字段）。抓包里**没有** `sky_signin` 或 `oauth_redirect` 请求。
++- 抓包中唯一的网页入口是 `GET /account/auth/oauth_signin?type=Steam&token=…`，官方直接返回 HTML `<meta http-equiv="Refresh" …>`，跳转到 Steam OpenID 登录页。
++- 因此网页表单 `oauth_signin → sky_signin → oauth_redirect → auth/login(Steam)` 是**私服自定义流程**，不属于官方抓包路径；但抓包证实了 `auth/login` 的请求/响应形状。
++- 官方 Local 游客由原生层创建/续登，`hide_login_types.py` 删不掉这个入口。私服必须显式拒绝：`/account/auth/create` 对所有类型返回 403 `{"result":"invalid"}`，`/account/auth/login` 只接受 Steam 网页登录签发的 `external_credentials.signature`；`type:"Local"`（或其他类型）一律拒绝。
+ 
+-**网页 OAuth 流程**
++**Logo 与加载画面【已证实】**
+ 
+-`oauth_signin` 页面 → POST `sky_signin` → 302 到 `oauth_redirect?type=…&code=…` → 客户端自行 GET 并读取 `id` / `alias` / `token` → 用 `token` 作为 `external_credentials.signature` 调用 `auth/login`。
++- 启动/加载画面的 logo 是 APK 本地资源：`res/layout/tgc_logo.xml` 用 `res/drawable-nodpi-v4/logo.png` 与 `logotext.png`；引擎内 `UILogo` 打包在 `assets/Data/Images/Bin/ETC2/UILogo.ktx`。抓包 257 条 HTTP 里没有任何图片/logo 请求（唯一非 JSON 是 `/favicon.ico` 404），客户端 dex 与 `libBootloader.so` 也不含 `sky_logo`。
++- 私服 `/account/auth/sky_logo.png` 只被 `pages.js` 的 WebView 登录页引用，打开登录页时加载；它是私服自建的静态路由，不属于官方客户端接口，也不是进图加载动画去服务器取的图。
++- `/service/auth/api/v1/token` 的 host/prefix/token 是 ResourceSync 下载未随包资源用的；抓包中登录后虽调用它，但没有任何后续 CDN 下载，启动 logo 已内置。
++
++**`/account/auth/login`【抓包已证实】**
++
++- 请求字段：`type`、`external_credentials{id, signature}`；Local 续登另有 `user`、`device`、`key`。网页登录为 `type=Steam`，`signature` 是 `oauth_redirect` 返回的 `token`。
++- 抓包响应严格为：
++
++```json
++{
++  "when_created": 1700000000,
++  "previous_anniversary": 0,
++  "next_anniversary": 1731536000,
++  "authinfo": {"user": "<uuid>", "device": "<uuid>", "key": "<64 hex>"},
++  "session": "<32 hex>",
++  "resource_list": ["device_capabilities", "…共 47 项…"],
++  "external_links": [],
++  "player_badge_type": -1
++}
++```
++
++- 没有 `result`、`access_token`、`server_ts`，响应头也没有 `x-session-token`；会话令牌就在响应体 `session` 里。新账号 `previous_anniversary = 0`，`next_anniversary = when_created + 31536000`。此前文档中关于 `result`、`access_token` 和 `x-session-token` 响应头的说法已按抓包更正。
++- `resource_list` 的确切顺序（47 项）：
++
++```text
++device_capabilities, userdata, set_friends, set_friend_statues, online_friends,
++set_rank, currency, forge_rates, motd, outfit_defs, achievements,
++achievement_stats, relationship_defs, questionnaires, event_schedule,
++set_world_quests, iap_list, invite_list, unlocks, get_shop, spirit_shops,
++collectibles, wing_buffs, gift_messages, set_app_badge_number,
++get_consumable_defs, get_consumables, get_buff_defs, get_buffs, get_lootboxes,
++checkpoints, generic_shop_defs, external_account_friends, serendipity_matches,
++get_star_tag_defs, status_unlocks, free_gifts, get_map_defs, achievement_defs,
++achievement_stats_tracking, event_currency_defs, infractions, get_user_profile,
++emote_sequences, video_defs, radiance_spawn_defs, messages
++```
++
++**`/account/auth/create`【抓包已证实】**
++
++- 官方 Local 新账号响应：`authinfo{user, device, key:"no_bcrypt", recovery_token}`、`session`、`resource_list`（同上 47 项）、`external_links:[]`、`player_badge_type:-1`。私服不开放建号，始终返回 403 `{"result":"invalid"}`。
++
++**私服网页 OAuth 流程**
++
++`oauth_signin` 页面 → POST `sky_signin`（校验控制台创建的账号密码）→ 302 到 `oauth_redirect?type=Steam&code=…` → 客户端自行 GET 并读取 `id` / `alias` / `token` → 用 `token` 作为 `external_credentials.signature` 调用 `auth/login`（`type=Steam` 或 12）→ 私服签发 `authinfo`/`session`。
+ 
+ ## 2. HTTP 响应
+ 
+-**`/account/find_previous_or_empty`**：回调 0x1ad65c4 用 JSON 指针读取**顶层**的 `/uri`、`/move_ts`、`/sig`、`/platform_filter`。`uri` 由 0x2ad92bc 解析为 `host:port`（IPv6 写作 `[..]:port`）。
++**`/account/find_previous_or_empty`**：回调 0x1ad65c4 用 JSON 指针读取**顶层**的 `/uri`、`/move_ts`、`/sig`、`/platform_filter`。`uri` 由 0x2ad92bc 解析为 `host:port`（IPv6 写作 `[..]:port`）。抓包响应还包含 `signature`（64 hex）和 `ps_only:false`：
++
++```json
++{"uri":"1.2.3.4:5766","move_ts":1797484244,"signature":"<64 hex>","sig":"<64 hex>","ps_only":false,"platform_filter":0}
++```
+ 
+ **其他入房路由**（`join_random_game`、`join_previous_game`、`join_friend_game` 等）：回调按 `move_to_game` 或 `move_to_prev_game` 取 Move。解析函数 0x17e7798 读取：
+ 
+ `target_id`、`players[]`、`public_ip`（**必须是 IP 字面量**）、`port`、`client_version`、`level`、`level_hash`、`client_changelist`、`event_id`、`sig`、`move_ts`、`platform_filter`
+ 
+-因此服务端的入房响应同时包含顶层 `uri` / `move_ts` / `sig` / `platform_filter` 和两种 Move 包装，以兼容所有入口。
++因此服务端的入房响应同时包含顶层 `uri` / `move_ts` / `signature` / `sig` / `ps_only` / `platform_filter` 和两种 Move 包装，以兼容所有入口。
++
++**`/account/userdata`【抓包已证实】**
++
++- 请求：`{time, version, data}`。`data` 是 JSON 的 base64，请求尾部带 `\0`（解码后类似 `…}\0`）；响应 `{userdata:{time, version, data}}` 的 `data` 不带 NUL，且**从顶层到嵌套对象都按键名字典序排序**，数组保持原顺序；`time`/`version` 回显请求值。
++- 抓包：第一次请求 `time=0, version=3`，服务端返回新账号默认数据（`misc.preferredHomeLevel=0` 等）；随后客户端以 `time=<unix 秒>, version=3` 提交并更新数据，相同 `time` 再次提交也会被接受（抓包中相同 `time` 下更新了 `elder_item_ids`/`elder_item_hps` 顺序），响应为服务器规范化排序后的 base64。
++- 私服：首次 `time=0` 返回预置的**老号默认数据**（`misc.preferredHomeLevel=2`，即 MainStreet；其余基础字段取自抓包初始数据）；`time>0` 时校验并持久化客户端提交的数据；`time=0` 的后续读取返回已保存的数据。
++
++**`/account/get_rank` / `get_currency` / `get_forge_rates` / `ack_forge_rate_reset`【抓包已证实】**
++
++- `get_rank` 新号 `{"set_rank":{"social":0.0,"is_shepherd":false,"is_beginner":true}}`；私服默认老号返回 `is_beginner:false`。
++- `get_currency` 抓包新号 `{"currency":{"candles":3}}`；私服固定返回 `{"currency":{"candles":520}}`（忽略 `add_currency`）。光翼 299 通过服饰响应的 `wing_count:299` 提供。
++- `get_forge_rates` 返回 9 项数组（`wax` + 8 种颜色 wax），每项含 `source_type,current_tier,current_level,tier_completion,level_completion,level_tier_index,level_tier_count,reset_acknowledged,enabled`。`ack_forge_rate_reset` 请求 `{currency:"wax"}`，响应 `{result:"ok",update_forge_rates:[…对应的一项 reset_acknowledged:true…]}`，需按用户持久化。
++
++**`/account/get_outfit` / `set_outfit`【抓包已证实】**
++
++- `get_outfit` 未设置时首次返回 `{"result":"should_sync"}`；设置过返回 `{"result":"ok","set_outfit":{…}}`。
++- `set_outfit` 请求字段是 `outfit`，每件含 `{id,tex,pat,mask,dye}`，另带 `toolbelt`、`toolbeltSlot`、`height`、`scale`、`voice`、`attitude`、`seed`、`refreshversion`（私服仍兼容旧的 `set_outfit` 字段作 fallback）。
++- 响应把装备槽扁平化为 `{id}`：`wing,voice,seed,scale,refreshVersion,prop,neck,misc,mask,legs,horn,height,hat,hair,feet,face,body,attitude:"0",arms`；缺失槽为 `{"id":0}`。私服保留既有 `wing_count:299` 字段。
++
++**好友与社交【抓包已证实】**
++
++- `get_friends` 空列表返回 `{"set_friends":null}`，非空时 `set_friends` 是好友记录数组；顶层键不是 `friends`。
++- `get_friend_statues` 返回 `{"set_friend_statues":[],"constellation_friend_pages":[]}`；`get_online_friends` 返回 `{"online_friends":[]}`；`get_blocked_friends` 返回 `{"set_blocked_friends":{}}`。
++- `get_invites` 返回 `{"invites":[]}`；`get_external_friends` 返回 `{"external_account_friends":[]}`；`serendipity/get` 返回 `{"serendipity_matches":[]}`；`get_reward_rotation_defs` 返回 `{"get_reward_rotation_defs":[]}`。
++- `service/relationship/api/v1/get_all_friend_gist` 返回 `{"result":"success","friends":[]}`；`get_follower_count` 返回 `{"count":0}`；`free_gifts/get_pending` 返回 `{"set_sent_free_gifts":[],"set_recvd_free_gifts":[]}`。`create_invite`/`accept_invite` 等非抓包端点的字段来自客户端字符串和旧实现（推断）。
++
++**解锁【抓包已证实】**
++
++- `/account/get_unlocks` 抓包返回 `{"unlocks":[],"unlocks_total_count":0}`，**没有 `unlocks_version`**。客户端解析函数 0xf1761c 支持可选的 `unlocks_version`/`upgrades`/`dyeCount`/`delete_unlocks`；私服一次返回全部 2112+10 项 `{name,ack:true}`，也不带 `unlocks_version`。
++- `/service/status/api/v1/get_unlocks` 返回 `{"status_unlocks":[{name,type:"level",ack,unlocked_at}],"status_unlocks_total_count":N}`，也没有 version 字段。私服按用户持久化；默认老号预置下表 18 项。
++- `/service/status/api/v1/add_unlock` 请求 `{name,ack}`，响应 `{"result":"ok","update_status_unlocks":[{name,type:"level",ack,unlocked_at:0}]}`；后续 `get_unlocks` 返回服务器写入的当前 unix 时间戳 `unlocked_at`。重复 `name` 只更新 `ack`，不重复添加。
++
++**成就统计【抓包已证实】**
++
++- `get_achievement_stats` 初始 `{"achievement_stats":[]}`；`set_achievement_stats` 请求 `{achievement_stats:[{type,value}]}`，响应全量 `{achievement_stats:[{type,value,update:<unix>}]}`。已有项按 `type` 更新值和 `update`，新项追加，需持久化。
++
++**消息与任务服务【抓包已证实】**
++
++- `/service/message/api/v2/get_all` 返回 `{status:"OK",messages:[{payload:{headers:{id,type,from,to,sent_at,expires_at,…},subject,properties:{HasCurrencies,HasLinks,HasUnlocks,HasRewards}}}]}`（抓包中有官方公告）；`/service/message/api/v1/get` 请求消息 id 列表，返回 `{status:"OK",update_messages:[…含 body…]}`；`mark_received` 返回 `{status:"OK",messages:[{payload:{headers:{id,received_at}}}]}`；`mark_seen` 返回 `{…seen_at}`。私服均返回空列表或仅回显时间戳。
++- `/service/quest/api/v1/get_quest_schedule` 返回 `{quest_schedule:[{epoch,quest_id}…]}`（私服用抓包默认 8 项）；`get_player_quests` 返回 `{active:[],canceled:[],collected:[],failed:[],inactive:[],succeeded:[],suspended:[]}`；`check_for_previous_completion` 请求 `quest_names:[…]`，返回 `{results:[{quest_name,previously_completed:false,completed_today:false}]}`；`get_player_quests_by_name` 返回 `{results:{}}`。
++- `/service/trust/api/v1/get` 请求 `npcs:[…]`，返回 `{npcs:[{target_npc,xp:0,tier:1,created_at,updated_at}],players:[]}`；`/service/status/api/v1/get_player_profile` 返回 `{personality_type:0}`；`/service/infraction/api/v1/get_infractions_status_decorated` 返回 `{status:"OK",access_status:null}`。
++
++**设备、配置与资源端点【抓包已证实】**
++
++- `get_latest_build_version`：`latest_build_version:433304,min_gpu_rating:540,maintenance_mode:false,maintenance_msg:"",app_store_uri,tos{version:4,tos_url,pp_url},cs_enabled:false,cs_db_enabled:false,country_code:"SG"`；私服使用抓包默认值 `assets/defaults.json`。
++- `get_vars`：`{vars:{…196 项…}}`（抓包 5928 字节，私服内嵌）；`get_motd`：`motd,motd_title,motd_timestamp,motd_version,motd_buttons:[{url,img}…],motd_season_end`（私服使用抓包文案并刷新时间戳）。
++- `device_capabilities/lookup` 返回 `{"device_capabilities":null}`；`support/has_reply` 返回 `{"result":"ok","has_reply":false}`；`set_device_token` 返回 `{}`；`remote_config/upload` 返回 `{"result":"ok"}`；`set_joinable` 返回 `{"joinable":<bool>}`。
++- `/service/auth/api/v1/token` 返回 `{host:"live.sky.resources.cdn.thatgamecompany.com",prefix:"",status:"OK",token:"…"}`（官方 token 是 JWT；私服放会话令牌，仅占位）。
++- `/starwatch/auth/api/v1/auth` 返回 `mqtt{clientId,username,password,brokerUrl}`、`settings`、`acls`、`ownerId`、`isJwt`、`expiresSeconds`、`starwatchSessionId`、`serverTime`；私服返回同形状的占位值。
++- `get_collectibles` 默认 6 项 `flame,home,normal,presence,sit,skykid`，每项 `{id,used:true,candle_space:true,carrying:false,level:1,permanent_level:0}`；`wing_buffs/get` 返回 `{"result":"ok","wing_buffs":[]}`；`get_app_badge_number` 返回 `{"set_app_badge_number":0}`；`get_checkpoints` 返回 `{"checkpoints":[]}`；`get_account_world_quests` 返回 `{"set_world_quests":[]}`；`get_pending_messages` 返回 `{"set_sent_messages":[],"set_recvd_messages":[]}`。
++- `get_level_pickups` 请求 `level`，返回 `{level,pickups:[],global_pickups:[],pickup_emitters:[…]}`（私服返回空数组；官方按关卡和活动下发采集器配置）。
++- `get_surveys` 返回 `{"surveys":[{id:"season_32_end",…}]}`（私服使用抓包默认项）。
++
++**静态目录端点**
++
++抓包证实它们的顶层键和必要标量结构；私服对大型官方目录返回空数组/最小字段，避免内嵌游戏数据，但**不能**落到通用 `{last:[]}`：
++
++| 端点 | 抓包顶层键 / 结构 | 私服 |
++| --- | --- | --- |
++| `get_relationship_abilities` | `relationship_defs:[…]`（84 项） | `[]` |
++| `get_event_schedule` | `event_schedule:{server_time,valid_until,base_time:1587366000,events:[…]}` | 动态时间 + `events:[]` |
++| `iaplist` | `iap_list,purchased_non_consumables,unfulfilled_purchases,commerce_gift_count` | 空数组 + `0` |
++| `get_spirit_shops` | `spirit_shops,spirit_shops_version:433153,spirit_shops_total_count` | `[]` + `0` |
++| `buff/get_buff_defs` | `get_buff_defs:[…]` | `[]` |
++| `buff/get_buffs1` | `get_buffs:[],get_buffs_sign:"<64 hex>"` | 抓包签名 |
++| `consumable/get_consumable_defs` | `get_consumable_defs:[…]` | `[]` |
++| `consumable/get_consumables1` | `get_consumables:[]` | `[]` |
++| `lootboxes/get` | `get_lootboxes:[]` | `[]` |
++| `get_generic_shops` | `generic_shop_defs:[…]` | `[]` |
++| `star/get` | `get_star_tag_defs:[…],star_tag_links:[]` | `[]` |
++| `get_map_defs` | `get_map_defs:[…]`（270 项，类型仅 `wing_buff`/`collectible`，每项 `{type,name,level,landmark,id}`） | `[]` |
++| `get_video_defs` | `video_defs:[…],video_schedule:[…]` | `[]` |
++| `get_radiance_spawn_defs` | `radiance_spawn_defs:[…]` | `[]` |
++| `get_event_currency_defs` | `event_currency_defs:[…]` | `[]` |
++| `quest/get_quest_defs` | `get_quest_defs:[…]` | `[]` |
++| `trust/get_trust_group_defs` | `get_trust_group_defs:[…]`（9 项） | 抓包 9 项 |
++| `trust/get_trust_activity_defs` | `get_trust_activity_defs:[…]` | `[]` |
++| `trust/get_trust_tier_defs` | `get_trust_tier_defs:[…]` | `[]` |
++| `get_shop` | `get_shop:[[{name,unlockid,unlock_cost,currency_type,listed,unlock_dep,visual_dep,x,y}…]…]` | `[]` |
++
++**`/account/get_player_info` / 未实现端点**：`get_player_info` 返回 `{result:"success",user,id,alias}`。原生层约有 150 个 `/account/*` 端点字符串；未在抓包/私服实现的 `get_*` 返回对应的空列表键，其余返回 success。`/account/auth/delete` 由控制台管理，客户端调用只返回 success。
+ 
+ ## 3. 入房：move_to_game 与 UDP 令牌
+ 
+ **`sig` 的处理【已证实】**（0x17e7ab4 起）：取字符串后 `strcpy`，再由 0x1acef28 用 `sscanf(s, "%2hhx"×32, …)` 解析成 **32 字节**。目标缓冲区只清零了前 16 字节，所以 `sig` 必须给满 **64 个十六进制字符**；只给 32 个字符时，后 16 字节是栈上的残留值。
+ 
+-**`sig` 就是 UDP 入房令牌【推断】**：这 32 字节存入 Move 结构体偏移 +0x98（0x1acb88c 构造）。序列化函数 0x1acba78 **最先写出的就是这 32 字节**，随后依次是 Move（地址 / nonce / split / 玩家列表）、u32、u8、u32，与 `JoinGamePacket` 的 `sessionToken[32] → move → joinToken u32 → joinState u8 → joinFlags u32` 顺序完全一致。该函数经虚表调用，没有直接的 `bl` 调用者可追，字段顺序与大小吻合，但没有真机抓包。
++**`sig` 就是 UDP 入房令牌【推断】**：这 32 字节存入 Move 结构体偏移 +0x98（0x1acb88c 构造）。序列化函数 0x1acba78 **最先写出的就是这 32 字节**，随后依次是 Move（地址 / nonce / split / 玩家列表）、u32、u8、u32，与 `JoinGamePacket` 的 `sessionToken[32] → move → joinToken u32 → joinState u8 → joinFlags u32` 顺序完全一致。该函数经虚表调用，没有直接的 `bl` 调用者可追，字段顺序与大小吻合，但没有 UDP 抓包。
+ 
+ **服务端的做法**：`sig` 是服务端用密钥对账号信息做 HMAC 得到的 64 位十六进制串，只与账号、密码哈希和最近一次登录有关。UDP 入房要求「uuid 对应的账号存在，且 `sessionToken` 等于该值」。好友在好友列表和花名册里能看到彼此的 uuid，只凭 uuid 的话好友之间可以互相顶号、踢人。
+ 
+@@ -206,13 +336,26 @@ type 3 / 8 / 11 共用的外层格式。接收 0x2ab12e0、解码 0x2ab1c18、
+ 
+ - **解锁列表**【已证实】：`unlocks.json` 可由样本 `assets/Data/Resources/` 复现——`OutfitDefs.json[].name` ∪ `Constellations.json[].item_name` 共 2112 项，文件里另有 10 项客户端内置名（`CharSkyKid_`、`CharSkyKid_Prop_`、`CharSkyKid_Mask_Simple_Att` 等）。
+ - **解锁条目**【已证实】：解析函数 0x1ab8db0 读 `name`（字符串），调用 0x1aba850 得到 32 位 id，再读 `ack`（bool，缺省 false）。0x1aba850 的常量是 `0x811c9dc5` / `0x01000193`，逐字节先异或后乘，即 **32 位 FNV-1a**。所以条目 `{name, ack: true}`，id 为 `FNV-1a(name)`。
+-- `get_unlocks` 外层键 `unlocks` / `unlocks_version` / `unlocks_total_count`（解析函数 0xf1761c）【已证实】；0xf1761c 还处理 `upgrades`、`dyeCount`、`delete_unlocks`，本服务不使用。
++- `get_unlocks` 解析函数 0xf1761c 支持 `unlocks` / `unlocks_version` / `unlocks_total_count`（以及 `upgrades`、`dyeCount`、`delete_unlocks`）【已证实】；**抓包确认官方响应没有 `unlocks_version`**，私服也不返回。
+ - **交叉验证**：`Constellations.json` 的 449 项 `unlockid` 全部等于 `FNV-1a(item_name)`（449/449）。`OutfitDefs` 的 `name` 同样按该哈希解锁，属推断（同一函数、同一哈希）。
+ - **RPC 类哈希**：礼物 RPC 的类哈希 `0x20d9b9b3` 等于 `FNV-1a("OfferCandleRpc")`（在 libBootloader 字符串表里对 FNV-1a / CRC32 / djb2 穷举，只命中这一条）。NetRpc 记录头的 `[classHash u32]` 因此是「类名的 FNV-1a」，常量在运行期计算，不在二进制里。【已证实】
+-- **好友记录**（解析函数 0x1ab7e54）【已证实】读取这些键：`friend_id`、`player_badge_type`、`level`、`given`、`recvd`、`given_wax`、`recvd_wax`、`nickname`、`favorite`、`buffed`、`wax`、`mute`、`warp_blocked`、`local_warp_blocked`、`blocked`、`local_blocked`、`they_blocked`、`soft_deleted`、`local_soft_deleted`、`reported`、`when_created`、`unlinked_star_sku`、`outfit`、`rank{social, is_shepherd, is_beginner}`。列表另有 `friends` 和 `constellation_node_index`，后者可省略，服务端未提供。
+-- **货币**（解析函数 0x15cae28）【已证实】认识这些键：`candles`、`vip`、`heart`、`wax`、`rainbow_candle`、`rainbow_heart`、`day_temple`、`storm_key`、`dawn_heart`、`season_candle`、`season_wax`、`prestige`、`prestige_wax`、`season_pass_token`、`heart_wax`、`season_heart`、`event_candle`、`event_candle_days_of_*` 等。本服务只提供 `candles`。
+-- **邀请**：`invite_token_id`、`token_id`、`invite_result`、`invite_friend_id`、`invite_accepted`、`invite_nickname`、`update_friends`、`set_friend_count`、`invites`、`online_friends` 都出现在客户端字符串表中。`wing_count` 只作为 `challenge_limit_wing_count` 的后缀出现（链接器会合并字符串尾部，字符串表里没有独立副本，不代表它不存在）。键的存在已证实，取值语义是推断。
+-- **未实现的社交端点**：`set_friend_name`、`set_friend_block`、`set_friend_favorite`、`set_friend_mute`、`set_friend_warp_blocked`、`set_joinable`，以及 `/service/relationship/api/v1/*`（follow、free_gifts、soft_delete 等）。本服务一律返回 success 且不保存；8 人的小房间用不到。
++- **状态解锁（status unlock）**【已证实】：检查函数 `0xe47708` 在两张按名字查找的表里查询；`0x1ba2ba0` 的解锁/关卡表引用了全部六个 `XXDepositingQueued*` 名称以及 `MainStreet`、`LearnedResume`、`DayStatueForm` 等。抓包中官方 `add_unlock` 依次写入 `first_loaded_CandleSpace`、`OnboardedInMainstreet`、`first_loaded_MainStreetFlyingIntro`、`first_loaded_MainStreet`、`PlayedFlyingIntro`、`FinishedIntro`、`help_howtoplay_basics_v2`，`get_unlocks` 返回的 `unlocked_at` 是写入时的 unix 时间戳。
++- **Realm portal progression**（`0x14d49c4`）【已证实】：按状态解锁名从高到低判定，满足任一同组名称即取对应 progression：
++  - `StormStatueForm` 或 `XXDepositingQueuednight` → 10（Orbit）
++  - `NightStatueForm` 或 `XXDepositingQueueddusk` → 8（Night）
++  - `DuskStatueForm` 或 `XXDepositingQueuedsunset` → 7（Dusk）
++  - `SunsetStatueForm` 或 `XXDepositingQueuedrain` → 6（Sunset）
++  - `RainStatueForm` 或 `XXDepositingQueuedprairie` → 5（Rain；字符串拼写就是 `prairie`）
++  - `DayStatueForm` 或 `XXDepositingQueueddawn` → 4（Day）
++  - 都不满足 → 2（Dawn）
++  - 当前关卡 progression 为 `0xb` 时跳过检查；否则当前关卡 progression 高于玩家 portal progression 时打印 “Current level (...) is beyond player portal progression (...), will not save the checkpoint.”
++- **Onboarding / 默认家分支**【已证实】：`0x14d4288` 在 `0x14df23c` 为真时切到 `MainStreet_StorySpace`，否则若 `FinishedIntro` 已解锁则结束 onboarding，否则切到 `MainStreetFlyingIntro`；`0x14df23c` 检查 `DayStatueForm` 与 `OnboardedInStorySpace`。`0x14d8204` / `0x14db3ac` 检查 `onboarding_mainstreet_00`、`OnboardedInMainstreet` 并在 `CandleSpace` / `MainStreet` 间选择。抓包实际使用 `first_loaded_MainStreet`，未见独立 `MainStreet` 状态解锁名。
++- **私服默认老号**：新账号即预置 `misc.preferredHomeLevel=2`（MainStreet），并预置 18 个 `ack:true` 的状态解锁：`OnboardedInMainstreet`、`OnboardedInStorySpace`、`MainstreetFinishedOnboarding`、`FinishedIntro`、`PlayedFlyingIntro`、`LearnedResume`、六个 `*StatueForm` 和六个 `XXDepositingQueued*`；`get_rank.is_beginner=false`。因此跳过新手引导、默认家在 MainStreet、六个领域传送门全部打开；全部服饰/先祖物品仍由 `/account/get_unlocks` 解锁。
++- **默认老号 userdata**【抓包已证实】：基础 JSON 取自抓包首次 `userdata` 响应并改为老号预设——`misc{submitTutorialEvents:true,preferredHomeLevel:2,sharedMemoryRecordMode:255}`、`tutorial{lastTeleportHomeTime:2187878272,lastJoinRandomGameTime:2187878272,forge:0,menu:0,shout:0,shop:0,buddyReq:0,dive:0,breath:0,diveMove:0,ff:false,editmode:0,webRemote:0,memorySpellsViewed:0,memoryShrinesViewed:0,spaceSpellsViewed:0,spaceShrinesViewed:0}`、`menu.emote_groups`（Favorites 8 槽，槽 1/3/5 分别为表情 id `2253933824`/`3325034847`/`3536372366`，level 1、type 1，其余槽 id0/level0/type0，`userEdited:false`）、`menu.friendConstellationPreferred:false`、`menu.nestWelcomeLevel:0`、`achievements.daily_quests_activated/reward_given:[false,false,false,false]`、`revealedQuestTimes:[0,0,0,0]`、`last_project:0`。编写时按字典序递归排序并 base64，不带 NUL；后续抓包出现的 `elder_item_ids`/`elder_item_hps` 由客户端提交后持久化。
++- **好友记录**（解析函数 0x1ab7e54）【已证实】读取这些键：`friend_id`、`player_badge_type`、`level`、`given`、`recvd`、`given_wax`、`recvd_wax`、`nickname`、`favorite`、`buffed`、`wax`、`mute`、`warp_blocked`、`local_warp_blocked`、`blocked`、`local_blocked`、`they_blocked`、`soft_deleted`、`local_soft_deleted`、`reported`、`when_created`、`unlinked_star_sku`、`outfit`、`rank{social, is_shepherd, is_beginner}`。抓包确认 `get_friends` 响应顶层键是 `set_friends`（空列表为 `null`），旧文档写成顶层 `friends` 已更正；`constellation_node_index` 可省略，服务端未提供。
++- **货币**（解析函数 0x15cae28）【已证实】认识这些键：`candles`、`vip`、`heart`、`wax`、`rainbow_candle`、`rainbow_heart`、`day_temple`、`storm_key`、`dawn_heart`、`season_candle`、`season_wax`、`prestige`、`prestige_wax`、`season_pass_token`、`heart_wax`、`season_heart`、`event_candle`、`event_candle_days_of_*` 等。抓包新号 `get_currency` 为 `{"currency":{"candles":3}}`；私服固定 `candles:520`、光翼 299（放在 outfit 的 `wing_count`）。
++- **邀请**：抓包只出现空列表 `{"invites":[]}`；`invite_token_id`、`token_id`、`invite_result`、`invite_friend_id`、`invite_accepted`、`invite_nickname`、`update_friends`、`set_friend_count`、`invites`、`online_friends` 都出现在客户端字符串表中。`wing_count` 只作为 `challenge_limit_wing_count` 的后缀出现（链接器会合并字符串尾部，字符串表里没有独立副本，不代表它不存在）。键的存在已证实，取值语义是推断。
++- **社交端点**：抓包已证实 `get_all_friend_gist`、`get_follower_count`、`free_gifts/get_pending` 等的响应形状（见 §2）。`set_friend_name`、`set_friend_block`、`set_friend_favorite`、`set_friend_mute`、`set_friend_warp_blocked` 等仍未逐个核对，本服务返回 success 且不保存；8 人的小房间用不到。
+ 
+ ## 12. 证书
+ 
+@@ -228,8 +371,9 @@ type 3 / 8 / 11 共用的外层格式。接收 0x2ab12e0、解码 0x2ab1c18、
+ - `PlayerLeft` 的第二个字节语义未知，写 0。
+ - `EnterGame` 末尾的回调字段与 `MoveGame` 的 trailer 字段没有完全定位；本服务不发送 MoveGame。
+ - Level revoke / heartbeat（内层 9 / 10 / 12）未实现：authority 断线或换图时，服务端直接重新选举并发送 type 8，不发 revoke。8 人房间够用，但与上游行为不完全相同。
+-- 社交与好友 HTTP 端点只按客户端字符串表和上游实现覆盖，没有逐个反汇编响应键；`get_unlocks`、好友记录和货币字段已单独证实。
+-- 以上结论均来自静态反汇编，没有真机抓包。测试用 `sky-enet` 客户端按同一布局收发，只能验证服务端自身一致，不能替代真机。
++- HTTP 协议已有官方 0.35.6 客户端抓包（257 条请求、77 个端点），但**没有 UDP / NetRpc 抓包**；§3–§10 的线格式仍来自静态反汇编和本地 `sky-enet` 测试，不能替代真机联机验证。
++- 官方的大型静态目录（`get_spirit_shops`、`get_generic_shops`、`get_quest_defs`、`get_buff_defs`、`get_map_defs`、`get_radiance_spawn_defs` 等）结构与顶层键已由抓包确认，但私服有意返回空数组/最小字段，避免内嵌游戏数据；若客户端某些界面需要这些内容，可从客户端资源或官方响应再补。部分抓包响应超过代理记录上限 256 KiB 被截断，不能直接作为完整数据源。
++- 客户端本地/游客登录入口删不掉，只能由服务端拒绝（见 §1）；网页登录使用私服自定义 `sky_signin`/`oauth_redirect`，与官方抓包路径不同。
+ 
+ ## 14. 复现
+ 
+diff --git a/server.js b/server.js
+index be4d3ae..4954c9e 100644
+--- a/server.js
++++ b/server.js
+@@ -34,12 +34,52 @@ const clientIp = req => {
+ }
+ const LOGIN_TYPE = 'Steam' // the only web-login type left in the patched client
+ const FIXED = { candles: 520, wings: 299 } // always served, never stored
++const LOGO = readFileSync(new URL('./assets/logo.png', import.meta.url))
++const DEFAULTS = JSON.parse(readFileSync(new URL('./assets/defaults.json', import.meta.url), 'utf8'))
++// Everything is unlocked. The client hashes each `name` with FNV-1a to get its unlock id.
++const UNLOCKS = JSON.parse(readFileSync(new URL('./unlocks.json', import.meta.url), 'utf8')).map(name => ({ name, ack: true }))
++// Exact order captured from the official 0.35.6 client's auth response.
++const RESOURCES = ['device_capabilities', 'userdata', 'set_friends', 'set_friend_statues', 'online_friends', 'set_rank', 'currency', 'forge_rates',
++  'motd', 'outfit_defs', 'achievements', 'achievement_stats', 'relationship_defs', 'questionnaires', 'event_schedule', 'set_world_quests', 'iap_list', 'invite_list',
++  'unlocks', 'get_shop', 'spirit_shops', 'collectibles', 'wing_buffs', 'gift_messages', 'set_app_badge_number', 'get_consumable_defs', 'get_consumables',
++  'get_buff_defs', 'get_buffs', 'get_lootboxes', 'checkpoints', 'generic_shop_defs', 'external_account_friends', 'serendipity_matches', 'get_star_tag_defs',
++  'status_unlocks', 'free_gifts', 'get_map_defs', 'achievement_defs', 'achievement_stats_tracking', 'event_currency_defs', 'infractions', 'get_user_profile',
++  'emote_sequences', 'video_defs', 'radiance_spawn_defs', 'messages']
++// The default old account: MainStreet home, no onboarding, every realm/statue portal open.
++const DEFAULT_STATUS_UNLOCKS = ['OnboardedInMainstreet', 'OnboardedInStorySpace', 'MainstreetFinishedOnboarding', 'FinishedIntro', 'PlayedFlyingIntro', 'LearnedResume',
++  'DayStatueForm', 'SunsetStatueForm', 'DuskStatueForm', 'NightStatueForm', 'RainStatueForm', 'StormStatueForm',
++  'XXDepositingQueueddawn', 'XXDepositingQueuedprairie', 'XXDepositingQueuedrain', 'XXDepositingQueuedsunset', 'XXDepositingQueueddusk', 'XXDepositingQueuednight']
++const DEFAULT_USERDATA = {
++  misc: { submitTutorialEvents: true, preferredHomeLevel: 2, sharedMemoryRecordMode: 255 },
++  tutorial: { lastTeleportHomeTime: 2187878272, lastJoinRandomGameTime: 2187878272, forge: 0, menu: 0, shout: 0, shop: 0, buddyReq: 0, dive: 0, breath: 0,
++    diveMove: 0, ff: false, editmode: 0, webRemote: 0, memorySpellsViewed: 0, memoryShrinesViewed: 0, spaceSpellsViewed: 0, spaceShrinesViewed: 0 },
++  menu: { emote_groups: [{ name: 'Favorites', userEdited: false, emotes: [
++    { type: 1, id: 2253933824, level: 1 }, { type: 0, id: 0, level: 0 }, { type: 1, id: 3325034847, level: 1 }, { type: 0, id: 0, level: 0 },
++    { type: 1, id: 3536372366, level: 1 }, { type: 0, id: 0, level: 0 }, { type: 0, id: 0, level: 0 }, { type: 0, id: 0, level: 0 }] }],
++    friendConstellationPreferred: false, nestWelcomeLevel: 0 },
++  achievements: { daily_quests_activated: [false, false, false, false], daily_quests_reward_given: [false, false, false, false] },
++  revealedQuestTimes: [0, 0, 0, 0], last_project: 0
++}
++const sortValue = v => Array.isArray(v) ? v.map(sortValue) : v && typeof v === 'object'
++  ? Object.fromEntries(Object.keys(v).sort().map(k => [k, sortValue(v[k])])) : v
++const encodeData = v => Buffer.from(JSON.stringify(sortValue(v))).toString('base64')
++const DEFAULT_DATA = encodeData(DEFAULT_USERDATA)
++const nowSec = () => Math.floor(Date.now() / 1000)
+ 
+-// Storage is one JSON file: {secret, users: {id: {id, name, pass, key, outfit}}, friends: ["idA|idB"]}
++// Storage is one JSON file: {secret, users: {id: {...}}, friends: ["idA|idB"]}
+ const db = existsSync(DATA) ? JSON.parse(readFileSync(DATA, 'utf8')) : { users: {}, friends: [] }
+ db.users = Object.assign(Object.create(null), db.users) // no prototype: an id like "constructor" is just a missing user
++db.friends ??= []
+ db.secret ??= env.SKY_SECRET || randomBytes(32).toString('hex')
+ const save = () => { mkdirSync(dirname(DATA), { recursive: true }); writeFileSync(DATA + '.tmp', JSON.stringify(db, null, 1), { mode: 0o600 }); renameSync(DATA + '.tmp', DATA) } // temp file + rename, so a crash cannot leave a half-written file
++const ensureUser = u => {
++  u.when_created ??= nowSec()
++  u.status_unlocks ??= DEFAULT_STATUS_UNLOCKS.map(name => ({ name, type: 'level', ack: true, unlocked_at: u.when_created }))
++  u.userdata ??= { time: 0, version: 3, data: DEFAULT_DATA }
++  u.achievement_stats ??= []
++  u.forge_acks ??= {}
++}
++for (const u of Object.values(db.users)) ensureUser(u)
+ save()
+ const pair = (a, b) => [a, b].sort().join('|')
+ const friendsOf = id => db.friends.map(p => p.split('|')).filter(p => p.includes(id)).map(p => p.find(x => x !== id))
+@@ -53,10 +93,12 @@ const eq = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(
+ const checkPw = (pw, stored) => { const [salt] = stored.split(':'); return eq(hashPw(pw, salt), stored) }
+ const sign = (obj, ttlSec) => { const p = Buffer.from(JSON.stringify({ ...obj, exp: Date.now() + ttlSec * 1000 })).toString('base64url'); return `${p}.${hmac(p)}` }
+ const verify = (tok, use) => {
+-  const [p, s] = String(tok || '').split('.')
+-  if (!p || !eq(s || '', hmac(p))) return null
+-  const o = JSON.parse(Buffer.from(p, 'base64url').toString())
+-  return o.exp > Date.now() && o.use === use ? o : null
++  try {
++    const [p, s] = String(tok || '').split('.')
++    if (!p || !eq(s || '', hmac(p))) return null
++    const o = JSON.parse(Buffer.from(p, 'base64url').toString())
++    return o.exp > Date.now() && o.use === use ? o : null
++  } catch { return null }
+ }
+ // Brute-force guard: `max` failures lock a key for 15 minutes, during which even the right password is refused.
+ // Player keys include the IP, so a stranger cannot lock a friend out.
+@@ -80,55 +122,60 @@ const login = (name, pw, ip) => {
+   return null
+ }
+ 
++const flatOutfit = o => {
++  const slot = k => ({ id: Number.isFinite(o?.[k]?.id) ? o[k].id : 0 })
++  const num = k => Number.isFinite(o?.[k]) ? o[k] : 0
++  return {
++    wing: slot('wing'), voice: num('voice'), seed: num('seed'), scale: num('scale'), refreshVersion: num('refreshversion'),
++    prop: slot('prop'), neck: slot('neck'), misc: slot('misc'), mask: slot('mask'), legs: slot('legs'), horn: slot('horn'),
++    height: num('height'), hat: slot('hat'), hair: slot('hair'), feet: slot('feet'), face: slot('face'), body: slot('body'),
++    attitude: String(o?.attitude ?? 0), arms: slot('arms'), wing_count: FIXED.wings
++  }
++}
+ const outfitOf = u => ({ ...u.outfit, wing_count: FIXED.wings })
+ const currencyOf = () => ({ candles: FIXED.candles })
++const forgeRates = u => DEFAULTS.forge_rates.map(r => ({ ...r, reset_acknowledged: !!u.forge_acks?.[r.source_type] }))
+ // Friend record as parsed by the client (0x1ab7e54). All friend-tree levels are maxed: friends = everything unlocked.
+ const friendOf = id => ({
+   friend_id: id, nickname: db.users[id]?.name || '', player_badge_type: -1, level: 6, given: 0, recvd: 0, given_wax: 0, recvd_wax: 0,
+   favorite: false, buffed: false, wax: false, mute: false, warp_blocked: false, local_warp_blocked: false, blocked: false,
+   local_blocked: false, they_blocked: false, soft_deleted: false, local_soft_deleted: false, reported: false,
+-  when_created: Math.floor(Date.now() / 1000), unlinked_star_sku: '', outfit: db.users[id] ? outfitOf(db.users[id]) : {},
++  when_created: db.users[id]?.when_created || 0, unlinked_star_sku: '', outfit: db.users[id] ? outfitOf(db.users[id]) : {},
+   rank: { social: 0, is_shepherd: false, is_beginner: false }
+ })
+-const friendList = id => { const f = friendsOf(id).filter(x => db.users[x]).map(friendOf); return { friends: f, set_friends: f, set_friend_statues: f, set_friend_count: f.length, page_next: -1, page_prev: -1 } }
+-// Everything is unlocked. The client hashes each `name` with FNV-1a to get its unlock id.
+-const UNLOCKS = JSON.parse(readFileSync(new URL('./unlocks.json', import.meta.url), 'utf8')).map(name => ({ name, ack: true }))
+-const RESOURCES = ['device_capabilities', 'userdata', 'set_friends', 'set_friend_statues', 'online_friends', 'set_rank', 'currency', 'forge_rates',
+-  'event_schedule', 'achievements', 'achievement_stats', 'relationship_defs', 'questionnaires', 'set_world_quests', 'iap_list', 'invite_list', 'unlocks',
+-  'get_shop', 'spirit_shops', 'collectibles', 'wing_buffs', 'gift_messages', 'set_app_badge_number', 'get_consumable_defs', 'get_consumables',
+-  'get_buff_defs', 'get_buffs', 'get_lootboxes', 'checkpoints', 'generic_shop_defs', 'external_account_friends', 'serendipity_matches',
+-  'get_star_tag_defs', 'status_unlocks', 'free_gifts', 'get_map_defs', 'achievement_defs', 'achievement_stats_tracking', 'event_currency_defs',
+-  'infractions', 'video_defs', 'radiance_spawn_defs', 'messages']
++const friendList = id => friendsOf(id).filter(x => db.users[x]).map(friendOf)
+ 
+ function loginResponse (u, device) {
+-  const key = randomBytes(32).toString('hex')
++  const key = randomBytes(32).toString('hex'), dev = device || randomUUID()
+   u.key = sha(key)
+   const token = randomBytes(16).toString('hex') // client wants exactly 32 hex chars
+   for (const [t, id] of sessions) if (id === u.id) sessions.delete(t)
+   sessions.set(token, u.id)
+   save()
+-  return { status: 200, headers: { 'x-session-token': token }, body: {
+-    result: 'success', session: token, access_token: token, server_ts: Math.floor(Date.now() / 1000),
+-    authinfo: { user: u.id, device: device || randomUUID(), key, recovery_token: '' },
+-    external_links: [], player_badge_type: -1, resource_list: RESOURCES } }
++  const created = u.when_created || nowSec(), years = Math.max(0, Math.floor((nowSec() - created) / 31536000))
++  return { status: 200, body: {
++    when_created: created,
++    previous_anniversary: years ? created + years * 31536000 : 0,
++    next_anniversary: created + (years + 1) * 31536000,
++    authinfo: { user: u.id, device: dev, key },
++    session: token, resource_list: RESOURCES, external_links: [], player_badge_type: -1 } }
+ }
+ 
+ // The client parses `sig` with sscanf("%2hhx" x 32) and sends those 32 bytes as the UDP join token, so it must be 64 hex chars.
+ const udpToken = u => hmac(`udp:${u.id}:${u.pass}:${u.key}`)
+ const uuidFrom = s => { const h = hmac(s); return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}` }
+ 
+-async function room (ctx) {
++async function room (ctx, withMove) {
+   const { host, port } = UDP_ADDR
+   const ip = isIP(host) ? host : (await lookup(host, { family: 4 })).address // the client needs an IP literal
+-  const ts = Math.floor(Date.now() / 1000), target = uuidFrom(`${ip}:${port}`)
+-  const sig = udpToken(ctx.user)
++  const ts = nowSec(), target = uuidFrom(`${ip}:${port}`)
++  const sig = udpToken(ctx.user), signature = hmac(`move:${ctx.user.id}:${ts}:${target}`)
+   const move = { target_id: target, players: [], public_ip: ip, port, client_version: Number(ctx.body.client_version) || 0, level: 0, level_hash: 0,
+     client_changelist: 0, event_id: Number.isSafeInteger(ctx.body.event_id) ? ctx.body.event_id : -1,
+     sig, move_ts: ts, platform_filter: 0 }
+-  // find_previous_or_empty reads the top-level uri, move_ts, sig and platform_filter (0x1ad65c4);
+-  // the other join routes read move_to_game or move_to_prev_game. Return both shapes.
+-  return { body: { result: 'success', uri: isIP(ip) === 6 ? `[${ip}]:${port}` : `${ip}:${port}`,
+-    move_ts: ts, sig, platform_filter: 0, move_to_game: move, move_to_prev_game: move } }
++  const base = { uri: isIP(ip) === 6 ? `[${ip}]:${port}` : `${ip}:${port}`, move_ts: ts, signature, sig, ps_only: false, platform_filter: 0 }
++  // find_previous_or_empty reads the top-level fields (0x1ad65c4); the other join routes read move_to_game / move_to_prev_game.
++  return withMove ? { ...base, move_to_game: move, move_to_prev_game: move } : base
+ }
+ 
+ // Friend invites (QR / code flow), in memory: token -> {owner, nickname}
+@@ -136,36 +183,111 @@ const invites = new Map()
+ const INVITE_RESULT = { ok: 'success', own: 'own_invite', already: 'already_friends', missing: 'invalid' }
+ 
+ const ok = body => ({ body: { result: 'success', ...body } })
++const raw = body => ({ body })
+ const ROUTES = {
+-  '/account/get_vars': () => ok({ vars: { chat_server_enabled: 1, enable_buddy_requests: 1 } }),
+-  '/account/get_motd': () => ok({ motd: 'Welcome!', motd_title: '', motd_timestamp: Math.floor(Date.now() / 1000), motd_version: 433304, motd_buttons: [] }),
+-  '/account/get_latest_build_version': () => ok({ latest_build_version: 433304, min_gpu_rating: 0, maintenance_mode: false, maintenance_msg: '' }),
+-  '/account/device_capabilities/lookup': ctx => ok({ device_capabilities: { gpu_rating: Number(ctx.body.device_capability_gpu_rating) || 0, hash_id: Number(ctx.body.device_cap_hash) || 0 } }),
+-  '/account/get_currency': () => ok({ currency: currencyOf() }),
+-  '/account/add_currency': () => ok({ currency: currencyOf() }), // currency changes are ignored
+-  '/account/get_outfit': ctx => ok({ outfit: outfitOf(ctx.user) }),
++  '/account/get_latest_build_version': () => raw({ ...DEFAULTS.latest_build_version }),
++  '/account/get_vars': () => raw({ vars: DEFAULTS.vars }),
++  '/account/get_motd': () => raw({ ...DEFAULTS.motd, motd_timestamp: nowSec() }),
++  '/account/device_capabilities/lookup': () => raw({ device_capabilities: null }),
++  '/account/support/has_reply': () => raw({ result: 'ok', has_reply: false }),
++  '/starwatch/auth/api/v1/auth': ctx => {
++    const t = Date.now()
++    return raw({ mqtt: { clientId: '', username: '', password: '', brokerUrl: '' }, settings: { enableEventPublishing: false, blockedEvents: [] },
++      acls: { publish: [], subscribe: [] }, ownerId: '', isJwt: false, expiresSeconds: 86400, starwatchSessionId: ctx.token || '',
++      serverTime: { requestStartMillis: t, requestEndMillis: t } })
++  },
++  '/service/auth/api/v1/token': ctx => raw({ host: 'live.sky.resources.cdn.thatgamecompany.com', prefix: '', status: 'OK', token: ctx.token }),
++  '/account/get_blocked_friends': () => raw({ set_blocked_friends: {} }),
++  '/account/get_outfit': ctx => raw(ctx.user.outfit ? { result: 'ok', set_outfit: flatOutfit(ctx.user.outfit) } : { result: 'should_sync' }),
+   '/account/set_outfit': ctx => {
+-    const o = ctx.body.set_outfit ?? ctx.body.outfit
+-    if (o && typeof o === 'object' && JSON.stringify(o).length < 20000) { ctx.user.outfit = o; save() }
+-    return ok({ outfit: outfitOf(ctx.user) })
++    const o = ctx.body.outfit ?? ctx.body.set_outfit
++    if (o && typeof o === 'object' && !Array.isArray(o) && JSON.stringify(o).length < 20000) { ctx.user.outfit = o; save() }
++    return raw(ctx.user.outfit ? { result: 'ok', set_outfit: flatOutfit(ctx.user.outfit) } : { result: 'should_sync' })
+   },
+-  '/account/get_player_info': ctx => ok({ user: ctx.user.id, id: ctx.user.id, alias: ctx.user.name }),
+-  '/account/userdata': ctx => ok({ user: ctx.user.id, id: ctx.user.id, alias: ctx.user.name }),
+-  '/account/get_unlocks': () => ok({ unlocks: UNLOCKS, unlocks_version: 1, unlocks_total_count: UNLOCKS.length }),
+-  '/service/status/api/v1/get_unlocks': () => ok({ status_unlocks: [], status_unlocks_version: 1, status_unlocks_total_count: 0 }),
+-  '/account/get_rank': () => ok({ set_rank: { social: 0, is_shepherd: false, is_beginner: false } }),
+-  '/account/get_relationship_abilities': () => ok({ relationship_defs: [] }),
+-  '/account/get_blocked_friends': () => ok({ friends: [], page_next: -1, page_prev: -1 }),
+-  '/account/get_friends': ctx => ok(friendList(ctx.user.id)),
+-  '/account/get_friend_statues': ctx => ok(friendList(ctx.user.id)),
+-  '/account/get_online_friends': ctx => ok({ online_friends: friendsOf(ctx.user.id).filter(f => [...sessions.values()].includes(f)).map(friend_id => ({ friend_id })) }),
++  '/account/userdata': ctx => {
++    const b = ctx.body, time = Number.isFinite(b.time) ? b.time : 0, version = Number.isFinite(b.version) ? b.version : 3
++    if (time > 0) {
++      if (typeof b.data !== 'string' || b.data.length > 60000) return { status: 400, body: { error: 'bad_request' } }
++      try {
++        const data = JSON.parse(Buffer.from(b.data, 'base64').toString('utf8').replace(/\0+$/, ''))
++        if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error()
++        ctx.user.userdata = { time, version, data: encodeData(data) }
++        save()
++      } catch { return { status: 400, body: { error: 'bad_request' } } }
++    }
++    return raw({ userdata: { time, version, data: ctx.user.userdata?.data ?? DEFAULT_DATA } })
++  },
++  '/account/get_rank': () => raw({ set_rank: { social: 0, is_shepherd: false, is_beginner: false } }),
++  '/account/get_currency': () => raw({ currency: currencyOf() }),
++  '/account/add_currency': () => raw({ currency: currencyOf() }), // currency changes are ignored
++  '/account/get_forge_rates': ctx => raw({ forge_rates: forgeRates(ctx.user) }),
++  '/account/ack_forge_rate_reset': ctx => {
++    const cur = typeof ctx.body.currency === 'string' ? ctx.body.currency : ''
++    if (DEFAULTS.forge_rates.some(r => r.source_type === cur)) { ctx.user.forge_acks[cur] = true; save() }
++    return raw({ result: 'ok', update_forge_rates: forgeRates(ctx.user).filter(r => r.source_type === cur) })
++  },
++  '/account/get_achievement_stats': ctx => raw({ achievement_stats: ctx.user.achievement_stats || [] }),
++  '/account/set_achievement_stats': ctx => {
++    const list = ctx.user.achievement_stats ||= [], now = nowSec(), input = Array.isArray(ctx.body.achievement_stats) ? ctx.body.achievement_stats : []
++    let changed = false
++    for (const item of input.slice(0, 500)) {
++      const type = typeof item?.type === 'string' ? item.type.slice(0, 128) : '', value = item?.value
++      if (!type || typeof value !== 'number' || !Number.isFinite(value)) continue
++      const e = list.find(x => x.type === type)
++      if (e) { e.value = value; e.update = now; changed = true }
++      else if (list.length < 1000) { list.push({ type, value, update: now }); changed = true }
++    }
++    if (changed) save()
++    return raw({ achievement_stats: list })
++  },
++  '/account/get_relationship_abilities': () => raw({ relationship_defs: [] }),
++  '/account/get_event_schedule': () => { const t = nowSec(); return raw({ event_schedule: { server_time: t, valid_until: t + 1800, base_time: 1587366000, events: [] } }) },
++  '/account/get_account_world_quests': () => raw({ set_world_quests: [] }),
++  '/account/iaplist': () => raw({ iap_list: [], purchased_non_consumables: [], unfulfilled_purchases: [], commerce_gift_count: 0 }),
++  '/account/get_unlocks': () => raw({ unlocks: UNLOCKS, unlocks_total_count: UNLOCKS.length }),
++  '/account/get_spirit_shops': () => raw({ spirit_shops: [], spirit_shops_version: 433153, spirit_shops_total_count: 0 }),
++  '/account/get_collectibles': () => raw({ collectibles: DEFAULTS.collectibles }),
++  '/account/wing_buffs/get': () => raw({ result: 'ok', wing_buffs: [] }),
++  '/account/get_app_badge_number': () => raw({ set_app_badge_number: 0 }),
++  '/account/buff/get_buff_defs': () => raw({ get_buff_defs: [] }),
++  '/account/buff/get_buffs1': () => raw({ get_buffs: [], get_buffs_sign: DEFAULTS.buffs_sign }),
++  '/account/get_checkpoints': () => raw({ checkpoints: [] }),
++  '/service/status/api/v1/get_unlocks': ctx => raw({ status_unlocks: ctx.user.status_unlocks, status_unlocks_total_count: ctx.user.status_unlocks.length }),
++  '/service/status/api/v1/add_unlock': ctx => {
++    const name = typeof ctx.body.name === 'string' ? ctx.body.name.trim().slice(0, 128) : '', ack = ctx.body.ack === true
++    if (!name) return { status: 400, body: { error: 'bad_request' } }
++    const list = ctx.user.status_unlocks ||= []
++    let item = list.find(x => x.name === name)
++    if (!item) {
++      if (list.length >= 1000) return { status: 400, body: { error: 'too_many' } }
++      list.push(item = { name, type: 'level', ack, unlocked_at: nowSec() }); save()
++    } else if (item.ack !== ack) { item.ack = ack; save() }
++    return raw({ result: 'ok', update_status_unlocks: [{ name, type: 'level', ack, unlocked_at: 0 }] })
++  },
++  '/service/status/api/v1/get_player_profile': () => raw({ personality_type: 0 }),
++  '/account/get_event_currency_defs': () => raw({ event_currency_defs: [] }),
++  '/service/infraction/api/v1/get_infractions_status_decorated': () => raw({ status: 'OK', access_status: null }),
++  '/service/message/api/v2/get_all': () => raw({ status: 'OK', messages: [] }),
++  '/service/message/api/v1/get': () => raw({ status: 'OK', update_messages: [] }),
++  '/service/message/api/v1/mark_received': ctx => {
++    const t = nowSec(), ids = Array.isArray(ctx.body.messages) ? ctx.body.messages.slice(0, 256) : []
++    return raw({ status: 'OK', messages: ids.filter(m => m && typeof m.id === 'string').map(m => ({ payload: { headers: { id: m.id, received_at: t } } })) })
++  },
++  '/service/message/api/v1/mark_seen': ctx => {
++    const t = nowSec(), ids = Array.isArray(ctx.body.messages) ? ctx.body.messages.slice(0, 256) : []
++    return raw({ status: 'OK', messages: ids.filter(m => m && typeof m.id === 'string').map(m => ({ payload: { headers: { id: m.id, seen_at: t } } })) })
++  },
++  '/account/get_friends': ctx => { const f = friendList(ctx.user.id); return raw({ set_friends: f.length ? f : null }) },
++  '/account/get_friend_statues': () => raw({ set_friend_statues: [], constellation_friend_pages: [] }),
++  '/account/get_online_friends': ctx => raw({ online_friends: friendsOf(ctx.user.id).filter(f => db.users[f] && [...sessions.values()].includes(f)).map(friend_id => ({ friend_id })) }),
++  '/account/get_surveys': () => raw({ surveys: DEFAULTS.surveys }),
++  '/account/get_invites': ctx => raw({ invites: [...invites].filter(([, v]) => v.owner === ctx.user.id).map(([token_id, v]) => ({ token_id, invite_nickname: v.nickname })) }),
+   '/account/create_invite': ctx => {
+     const mine = [...invites].filter(([, v]) => v.owner === ctx.user.id); if (mine.length >= 10) invites.delete(mine[0][0]) // at most 10 open invites per user
+     const t = randomBytes(8).toString('hex')
+     invites.set(t, { owner: ctx.user.id, nickname: String(ctx.body.invite_nickname || ctx.user.name) })
+     return ok({ invite_token_id: t, token_id: t, invite_result: INVITE_RESULT.ok })
+   },
+-  '/account/get_invites': ctx => ok({ invites: [...invites].filter(([, v]) => v.owner === ctx.user.id).map(([token_id, v]) => ({ token_id, invite_nickname: v.nickname })) }),
+   '/account/delete_invite': ctx => { const t = ctx.body.token_id || ctx.body.invite_token_id; if (invites.get(t)?.owner === ctx.user.id) invites.delete(t); return ok({ invite_result: INVITE_RESULT.ok }) },
+   '/account/check_invite': ctx => ok({ invite_result: invites.has(ctx.body.token_id || ctx.body.invite_token_id) ? INVITE_RESULT.ok : INVITE_RESULT.missing }),
+   '/account/accept_invite': ctx => {
+@@ -173,30 +295,63 @@ const ROUTES = {
+     const r = !inv || !db.users[inv.owner] ? 'missing' : inv.owner === me ? 'own' : areFriends(me, inv.owner) ? 'already' : 'ok'
+     if (r === 'ok') { db.friends.push(pair(me, inv.owner)); invites.delete(t); save() }
+     const f = friendList(me)
+-    return ok({ invite_result: INVITE_RESULT[r], invite_accepted: r === 'ok', invite_token_id: t || '', invite_friend_id: inv?.owner || '', update_friends: f.friends, set_friend_count: f.set_friend_count })
++    return ok({ invite_result: INVITE_RESULT[r], invite_accepted: r === 'ok', invite_token_id: t || '', invite_friend_id: inv?.owner || '', update_friends: f, set_friend_count: f.length })
++  },
++  '/account/get_shop': () => raw({ get_shop: [] }),
++  '/account/get_pending_messages': () => raw({ set_sent_messages: [], set_recvd_messages: [] }),
++  '/account/consumable/get_consumable_defs': () => raw({ get_consumable_defs: [] }),
++  '/account/consumable/get_consumables1': () => raw({ get_consumables: [] }),
++  '/account/lootboxes/get': () => raw({ get_lootboxes: [] }),
++  '/account/get_generic_shops': () => raw({ generic_shop_defs: [] }),
++  '/account/get_external_friends': () => raw({ external_account_friends: [] }),
++  '/account/serendipity/get': () => raw({ serendipity_matches: [] }),
++  '/account/star/get': () => raw({ get_star_tag_defs: [], star_tag_links: [] }),
++  '/service/relationship/api/v1/free_gifts/get_pending': () => raw({ set_sent_free_gifts: [], set_recvd_free_gifts: [] }),
++  '/account/get_map_defs': () => raw({ get_map_defs: [] }),
++  '/account/get_video_defs': () => raw({ video_defs: [], video_schedule: [] }),
++  '/account/get_radiance_spawn_defs': () => raw({ radiance_spawn_defs: [] }),
++  '/account/set_device_token': () => raw({}),
++  '/account/get_level_pickups': ctx => raw({ level: Number.isSafeInteger(ctx.body.level) ? ctx.body.level : 0, pickups: [], global_pickups: [], pickup_emitters: [] }),
++  '/account/find_previous_or_empty': async ctx => raw(await room(ctx, false)),
++  '/account/join_random_game': async ctx => raw(await room(ctx, true)),
++  '/account/join_previous_game': async ctx => raw(await room(ctx, true)),
++  '/account/join_friend_game': async ctx => raw(await room(ctx, true)),
++  '/account/serendipity/join': async ctx => raw(await room(ctx, true)),
++  '/account/star/join': async ctx => raw(await room(ctx, true)),
++  '/account/remote_config/upload': () => raw({ result: 'ok' }),
++  '/account/quest/get_quest_defs': () => raw({ get_quest_defs: [] }),
++  '/account/trust/get_trust_group_defs': () => raw({ get_trust_group_defs: DEFAULTS.trust_group_defs }),
++  '/account/get_reward_rotation_defs': () => raw({ get_reward_rotation_defs: [] }),
++  '/service/relationship/api/v1/get_all_friend_gist': () => raw({ result: 'success', friends: [] }),
++  '/service/relationship/api/v1/get_follower_count': () => raw({ count: 0 }),
++  '/account/set_joinable': ctx => raw({ joinable: Boolean(ctx.body.joinable) }),
++  '/service/quest/api/v1/get_quest_schedule': () => raw({ quest_schedule: DEFAULTS.quest_schedule }),
++  '/service/quest/api/v1/get_player_quests': () => raw({ active: [], canceled: [], collected: [], failed: [], inactive: [], succeeded: [], suspended: [] }),
++  '/service/quest/api/v1/check_for_previous_completion': ctx => {
++    const names = (Array.isArray(ctx.body.quest_names) ? ctx.body.quest_names : []).filter(x => typeof x === 'string').slice(0, 2000)
++    return raw({ results: names.map(quest_name => ({ quest_name, previously_completed: false, completed_today: false })) })
+   },
+-  '/account/find_previous_or_empty': room, '/account/join_random_game': room, '/account/join_previous_game': room,
+-  '/account/join_friend_game': room, '/account/serendipity/join': room, '/account/star/join': room,
+-  '/service/auth/api/v1/token': ctx => ({ body: { token: ctx.token, session: ctx.token } }),
+-  '/starwatch/auth/api/v1/auth': ctx => ok({ success: true, starwatchSessionId: ctx.token || '' }),
++  '/account/trust/get_trust_activity_defs': () => raw({ get_trust_activity_defs: [] }),
++  '/service/quest/api/v1/get_player_quests_by_name': () => raw({ results: {} }),
++  '/account/trust/get_trust_tier_defs': () => raw({ get_trust_tier_defs: [] }),
++  '/service/trust/api/v1/get': ctx => {
++    const t = new Date().toISOString(), npcs = (Array.isArray(ctx.body.npcs) ? ctx.body.npcs : []).filter(x => typeof x === 'string').slice(0, 500)
++    return raw({ npcs: npcs.map(target_npc => ({ target_npc, xp: 0, tier: 1, created_at: t, updated_at: t })), players: [] })
++  },
++  '/account/get_player_info': ctx => ok({ user: ctx.user.id, id: ctx.user.id, alias: ctx.user.name }),
+   '/account/auth/delete': () => ok({}) // accounts are managed from the admin console only
+ }
+-const PUBLIC = new Set(['/account/auth/login', '/account/auth/oauth_signin', '/account/auth/oauth_redirect', '/account/auth/sky_signin',
++const PUBLIC = new Set(['/account/auth/login', '/account/auth/create', '/account/auth/oauth_signin', '/account/auth/oauth_redirect', '/account/auth/sky_signin',
+   '/account/get_vars', '/account/get_motd', '/account/get_latest_build_version', '/account/device_capabilities/lookup',
+   '/starwatch/auth/api/v1/otp/create', '/starwatch/auth/api/v1/otp/revoke'])
+ 
++// Accounts are invitation-only and created in the admin console. Never let the client create or resume a Local guest account.
++ROUTES['/account/auth/create'] = () => ({ status: 403, body: { result: 'invalid' } })
+ ROUTES['/account/auth/login'] = ctx => {
+-  const b = ctx.body, cred = b.external_credentials || {}
+-  let u
+-  if ((b.type || 'Local') === 'Local') { // returning device: user id plus the key issued at the last login
+-    u = db.users[String(b.user).toLowerCase()]
+-    if (!u || !u.key || !eq(sha(String(b.key).toLowerCase()), u.key)) return { status: 401, body: { result: 'invalid' } }
+-  } else { // web login: the signature is the token issued by oauth_redirect
+-    const t = verify(cred.signature, 'login')
+-    const steam = b.type === LOGIN_TYPE || b.type === 12 || b.type === '12'
+-    u = t && steam && db.users[t.uid]
+-    if (!u) return { status: 401, body: { result: 'invalid' } }
+-  }
++  const b = ctx.body
++  if (b.type !== LOGIN_TYPE && b.type !== 12 && b.type !== '12') return { status: 403, body: { result: 'invalid' } }
++  const t = verify(b.external_credentials?.signature, 'login'), u = t && db.users[t.uid]
++  if (!u) return { status: 401, body: { result: 'invalid' } }
+   return loginResponse(u, /^[0-9a-f-]{36}$/i.test(b.device) ? b.device : '')
+ }
+ ROUTES['/account/auth/oauth_signin'] = () => ({ html: loginPage('') })
+@@ -226,7 +381,7 @@ const ADMIN = {
+   'POST /admin/api/user': b => {
+     if (typeof b.name !== 'string' || !/^[\w.-]{3,32}$/.test(b.name) || !okPw(b.password)) throw new Error('用户名 3-32 位字母数字_.-；密码 8-128 位')
+     if (Object.values(db.users).some(u => u.name.toLowerCase() === b.name.toLowerCase())) throw new Error('用户名已存在')
+-    const id = randomUUID(); db.users[id] = { id, name: b.name, pass: hashPw(b.password) }
++    const id = randomUUID(); db.users[id] = { id, name: b.name, pass: hashPw(b.password), when_created: nowSec() }; ensureUser(db.users[id])
+   },
+   'POST /admin/api/password': b => { if (!db.users[b.id] || !okPw(b.password)) throw new Error('参数错误（密码 8-128 位）'); db.users[b.id].pass = hashPw(b.password); revoke(b.id) },
+   'DELETE /admin/api/user': b => { revoke(b.id); delete db.users[b.id]; db.friends = db.friends.filter(p => !p.split('|').includes(b.id)) },
+@@ -265,7 +420,7 @@ async function handle (req, res) {
+   const path = url.pathname, ip = clientIp(req)
+   try {
+     if (path === '/healthz') return send(res, 200, { ok: true })
+-    if (path === '/account/auth/sky_logo.png') return send(res, 200, readFileSync(new URL('./assets/lingyicute.png', import.meta.url)), 'image/png')
++    if (path === '/account/auth/sky_logo.png') return send(res, 200, LOGO, 'image/png')
+     if (path.startsWith('/admin')) {
+       const [, pw = ''] = Buffer.from((req.headers.authorization || '').slice(6), 'base64').toString().split(/:(.*)/s)
+       const key = 'a:' + ip
+diff --git a/test/server.test.js b/test/server.test.js
+index 50f95d1..7a1f196 100644
+--- a/test/server.test.js
++++ b/test/server.test.js
+@@ -1,6 +1,6 @@
+ import test from 'node:test'
+ import assert from 'node:assert/strict'
+-import { mkdtempSync } from 'node:fs'
++import { mkdtempSync, readFileSync } from 'node:fs'
+ import { tmpdir } from 'node:os'
+ import { join } from 'node:path'
+ 
+@@ -19,54 +19,106 @@ async function webLogin (name, password) { // what the client WebView + auth/log
+   if (form.status !== 302) return null
+   const red = await call(form.headers.get('location'), { method: 'GET' })
+   const r = await call('/account/auth/login', { body: { type: 'Steam', external_credentials: { signature: red.json.token }, device: crypto.randomUUID() } })
+-  return r.json && { ...r.json, id: red.json.id }
++  return r.json && { ...r.json, id: red.json.id, headers: r.headers }
+ }
+ 
+-test('admin needs password; no self-registration', async () => {
++const RESOURCES = ['device_capabilities', 'userdata', 'set_friends', 'set_friend_statues', 'online_friends', 'set_rank', 'currency', 'forge_rates',
++  'motd', 'outfit_defs', 'achievements', 'achievement_stats', 'relationship_defs', 'questionnaires', 'event_schedule', 'set_world_quests', 'iap_list', 'invite_list',
++  'unlocks', 'get_shop', 'spirit_shops', 'collectibles', 'wing_buffs', 'gift_messages', 'set_app_badge_number', 'get_consumable_defs', 'get_consumables',
++  'get_buff_defs', 'get_buffs', 'get_lootboxes', 'checkpoints', 'generic_shop_defs', 'external_account_friends', 'serendipity_matches', 'get_star_tag_defs',
++  'status_unlocks', 'free_gifts', 'get_map_defs', 'achievement_defs', 'achievement_stats_tracking', 'event_currency_defs', 'infractions', 'get_user_profile',
++  'emote_sequences', 'video_defs', 'radiance_spawn_defs', 'messages']
++const STATUS_UNLOCKS = ['OnboardedInMainstreet', 'OnboardedInStorySpace', 'MainstreetFinishedOnboarding', 'FinishedIntro', 'PlayedFlyingIntro', 'LearnedResume',
++  'DayStatueForm', 'SunsetStatueForm', 'DuskStatueForm', 'NightStatueForm', 'RainStatueForm', 'StormStatueForm',
++  'XXDepositingQueueddawn', 'XXDepositingQueuedprairie', 'XXDepositingQueuedrain', 'XXDepositingQueuedsunset', 'XXDepositingQueueddusk', 'XXDepositingQueuednight']
++const decodeUserdata = data => JSON.parse(Buffer.from(data, 'base64').toString('utf8'))
++
++test('admin needs password; client create and Local guest login are refused', async () => {
+   assert.equal((await call('/admin/api/state', { method: 'GET' })).status, 401)
+   assert.equal((await call('/account/auth/password_register', { body: { username: 'x', password: 'secret12' } })).status, 401)
+-  assert.equal((await call('/account/auth/create', { body: {} })).status, 401)
++  const badCreate = { type: 'Local', device_name: 'x', device_key: 'x', sig: 'x' }
++  for (const body of [{}, badCreate, { type: 'Steam' }]) {
++    const r = await call('/account/auth/create', { body })
++    assert.equal(r.status, 403); assert.equal(r.json.result, 'invalid')
++  }
++  for (const body of [{ type: 'Local' }, { type: 'Local', user: 'x', key: '00' }, { type: 'Google', external_credentials: { signature: 'x' } }]) {
++    const r = await call('/account/auth/login', { body })
++    assert.equal(r.status, 403); assert.equal(r.json.result, 'invalid')
++  }
++  assert.equal((await call('/account/auth/login', { body: { type: 'Steam', external_credentials: { signature: 'bad.token' } } })).status, 401)
++  assert.equal((await call('/account/auth/oauth_redirect?type=Steam&code=bad', { method: 'GET' })).status, 401)
+ })
+ 
+-test('console creates users, login, fixed candles/wings, friends', async () => {
++test('console creates users, login response, fixed values, outfit, unlocks, friends and invites', async () => {
+   for (const n of ['alice', 'bob', 'carol']) assert.equal((await admin('POST', 'user', { name: n, password: 'secret12' })).status, 200)
+   const { users } = (await admin('GET', 'state')).json
+   const id = n => users.find(u => u.name === n).id
+   assert.equal(await webLogin('alice', 'wrong'), null)
+   const a = await webLogin('alice', 'secret12')
+   await webLogin('bob', 'secret12') // bob must be online for the friends list checks below
+-  assert.equal(a.result, 'success'); assert.match(a.session, /^[0-9a-f]{32}$/); assert.equal(a.access_token, a.session)
++  // Official 0.35.6 auth/login shape: session is in the body, never a header; no result/access_token/server_ts.
++  assert.equal(a.session.length, 32); assert.match(a.session, /^[0-9a-f]{32}$/)
++  assert.equal(a.headers.get('x-session-token'), null)
++  assert.equal(a.result, undefined); assert.equal(a.access_token, undefined); assert.equal(a.server_ts, undefined)
++  assert.equal(a.when_created > 0, true); assert.equal(a.previous_anniversary, 0); assert.equal(a.next_anniversary, a.when_created + 31536000)
++  assert.deepEqual(a.authinfo, { user: a.id, device: a.authinfo.device, key: a.authinfo.key })
++  assert.match(a.authinfo.key, /^[0-9a-f]{64}$/)
++  assert.deepEqual(a.resource_list, RESOURCES)
++  assert.deepEqual(a.external_links, []); assert.equal(a.player_badge_type, -1)
+   const as = { 'x-session-token': a.session }
+-  assert.equal((await call('/account/get_friends', { headers: as })).json.friends.length, 0)
++
++  assert.deepEqual((await call('/account/get_friends', { headers: as })).json, { set_friends: null })
++  assert.deepEqual((await call('/account/get_friend_statues', { headers: as })).json, { set_friend_statues: [], constellation_friend_pages: [] })
+ 
+   await admin('POST', 'friend', { a: id('alice'), b: id('bob') })
+   const fr = (await call('/account/get_friends', { headers: as })).json
+-  assert.deepEqual(fr.friends.map(f => f.friend_id), [id('bob')])
+-  assert.equal(fr.friends[0].nickname, 'bob')
+-  assert.equal((await call('/account/get_online_friends', { headers: as })).json.online_friends.length, 1)
++  assert.equal(fr.friends, undefined)
++  assert.deepEqual(fr.set_friends.map(f => f.friend_id), [id('bob')])
++  assert.equal(fr.set_friends[0].nickname, 'bob'); assert.equal(fr.set_friends[0].rank.is_beginner, false)
++  assert.equal(fr.set_friends[0].outfit.wing_count, 299)
++  const online = (await call('/account/get_online_friends', { headers: as })).json
++  assert.deepEqual(online.online_friends, [{ friend_id: id('bob') }])
+ 
+   // candles are always 520 and never saved; wings always 299
+   await call('/account/add_currency', { headers: as, body: { currency_type: 'candles', amount: 99 } })
+-  assert.equal((await call('/account/get_currency', { headers: as })).json.currency.candles, 520)
+-  await call('/account/set_outfit', { headers: as, body: { set_outfit: { wing_count: 3, hat: { id: 5 } } } })
+-  const o = (await call('/account/get_outfit', { headers: as })).json.outfit
+-  assert.equal(o.wing_count, 299); assert.equal(o.hat.id, 5)
+-  // every outfit is unlocked: {name, ack} entries, names = OutfitDefs names
++  assert.deepEqual((await call('/account/get_currency', { headers: as })).json, { currency: { candles: 520 } })
++  assert.equal((await call('/account/get_rank', { headers: as })).json.set_rank.is_beginner, false)
++
++  // get_outfit starts as should_sync; requests use `outfit` (legacy `set_outfit` accepted); response uses `set_outfit`.
++  assert.deepEqual((await call('/account/get_outfit', { headers: as })).json, { result: 'should_sync' })
++  const sent = { body: { id: 3691343236, tex: 0, pat: 0, mask: 0, dye: '(none,none)' }, wing: { id: 2245279351, tex: 0, pat: 0, mask: 0, dye: '(none,none)' },
++    hat: { id: 7, tex: 0, pat: 0, mask: 0, dye: '(none,none)' }, toolbelt: [2035109393], toolbeltSlot: 0, height: 0.5, scale: 1, voice: 2, attitude: 0, seed: 3, refreshversion: 4 }
++  const set = (await call('/account/set_outfit', { headers: as, body: { outfit: sent } })).json
++  assert.equal(set.result, 'ok'); assert.equal(set.outfit, undefined)
++  assert.equal(set.set_outfit.body.id, 3691343236); assert.equal(set.set_outfit.wing.id, 2245279351)
++  assert.deepEqual(set.set_outfit.hat, { id: 7 }); assert.deepEqual(set.set_outfit.prop, { id: 0 }); assert.deepEqual(set.set_outfit.arms, { id: 0 })
++  assert.equal(set.set_outfit.refreshVersion, 4); assert.equal(set.set_outfit.voice, 2); assert.equal(set.set_outfit.seed, 3)
++  assert.equal(set.set_outfit.height, 0.5); assert.equal(set.set_outfit.attitude, '0'); assert.equal(set.set_outfit.wing_count, 299)
++  const got = (await call('/account/get_outfit', { headers: as })).json
++  assert.equal(got.result, 'ok'); assert.deepEqual(got.set_outfit.wing, { id: 2245279351 }); assert.equal(got.set_outfit.wing_count, 299)
++  const legacy = (await call('/account/set_outfit', { headers: as, body: { set_outfit: { wing: { id: 9 } } } })).json
++  assert.equal(legacy.result, 'ok'); assert.equal(legacy.set_outfit.wing.id, 9)
++
++  // every outfit/constellation item is unlocked; the captured response has no unlocks_version
+   const un = (await call('/account/get_unlocks', { headers: as })).json
+-  assert.ok(un.unlocks.some(x => x.name === 'CharSkyKid_Body_Ghost' && x.ack === true)); assert.equal(un.unlocks_total_count, un.unlocks.length)
++  assert.equal(un.unlocks_version, undefined)
++  assert.equal(un.unlocks.length, JSON.parse(readFileSync(new URL('../unlocks.json', import.meta.url))).length)
++  assert.equal(un.unlocks_total_count, un.unlocks.length)
++  assert.ok(un.unlocks.some(x => x.name === 'CharSkyKid_Body_Ghost' && x.ack === true))
+   // a fresh login still shows 520
+   const a2 = await webLogin('alice', 'secret12')
+   assert.equal((await call('/account/get_currency', { headers: { 'x-session-token': a2.session } })).json.currency.candles, 520)
+ 
+-  // returning device (type Local + issued key) works, wrong key does not
+-  assert.equal((await call('/account/auth/login', { body: { type: 'Local', user: a2.authinfo.user, key: a2.authinfo.key } })).json.result, 'success')
+-  assert.equal((await call('/account/auth/login', { body: { type: 'Local', user: a2.authinfo.user, key: '00'.repeat(32) } })).status, 401)
++  // Local login is refused even with the key issued by a real web login (no guest/resume bypass)
++  const local = await call('/account/auth/login', { body: { type: 'Local', user: a2.authinfo.user, device: a2.authinfo.device, key: a2.authinfo.key } })
++  assert.equal(local.status, 403); assert.equal(local.json.result, 'invalid')
+ 
+   // invite flow: carol invites, alice accepts
+   const c = await webLogin('carol', 'secret12'), cs = { 'x-session-token': c.session }
+   const tok = (await call('/account/create_invite', { headers: cs, body: {} })).json.invite_token_id
+   const acc = (await call('/account/accept_invite', { headers: { 'x-session-token': (await webLogin('alice', 'secret12')).session }, body: { token_id: tok } })).json
+   assert.equal(acc.invite_accepted, true); assert.equal(acc.invite_friend_id, id('carol'))
++  assert.equal(acc.update_friends.length, 2); assert.equal(acc.set_friend_count, 2)
+   assert.equal((await admin('GET', 'state')).json.friends.length, 2)
+   // console removes the friendship / user
+   await admin('DELETE', 'friend', { a: id('alice'), b: id('carol') })
+@@ -75,17 +127,157 @@ test('console creates users, login, fixed candles/wings, friends', async () => {
+   assert.equal((await admin('GET', 'state')).json.friends.length, 0)
+ })
+ 
+-test('console ids cannot reach Object.prototype', async () => {
+-  assert.equal((await admin('POST', 'password', { id: 'constructor', password: 'secret12' })).status, 400)
+-  assert.equal((await admin('POST', 'friend', { a: '__proto__', b: 'constructor' })).status, 400)
++test('default old account: MainStreet home, all maps, persisted userdata/status unlocks/stats', async () => {
++  assert.equal((await admin('POST', 'user', { name: 'olduser', password: 'secret12' })).status, 200)
++  const { users } = (await admin('GET', 'state')).json
++  const uid = users.find(u => u.name === 'olduser').id
++  const login = await webLogin('olduser', 'secret12'), as = { 'x-session-token': login.session }
++  assert.equal(login.id, uid)
++
++  // default status unlocks: onboarding finished + all six realm portals, no version field
++  const su = (await call('/service/status/api/v1/get_unlocks', { headers: as })).json
++  assert.equal(su.status_unlocks_version, undefined)
++  assert.equal(su.status_unlocks_total_count, STATUS_UNLOCKS.length)
++  const names = su.status_unlocks.map(x => x.name)
++  for (const n of STATUS_UNLOCKS) assert.ok(names.includes(n), n)
++  assert.ok(su.status_unlocks.every(x => x.type === 'level' && x.ack === true && x.unlocked_at > 0))
++  // add_unlock writes a server timestamp (response echoes 0) and repeated names update instead of duplicating
++  const added = (await call('/service/status/api/v1/add_unlock', { headers: as, body: { name: 'first_loaded_TestLevel', ack: false } })).json
++  assert.deepEqual(added, { result: 'ok', update_status_unlocks: [{ name: 'first_loaded_TestLevel', type: 'level', ack: false, unlocked_at: 0 }] })
++  const su2 = (await call('/service/status/api/v1/get_unlocks', { headers: as })).json
++  assert.equal(su2.status_unlocks_total_count, STATUS_UNLOCKS.length + 1)
++  const item = su2.status_unlocks.find(x => x.name === 'first_loaded_TestLevel')
++  assert.equal(item.ack, false); assert.equal(item.type, 'level'); assert.ok(item.unlocked_at > 0)
++  await call('/service/status/api/v1/add_unlock', { headers: as, body: { name: 'first_loaded_TestLevel', ack: true } })
++  const su3 = (await call('/service/status/api/v1/get_unlocks', { headers: as })).json
++  assert.equal(su3.status_unlocks_total_count, STATUS_UNLOCKS.length + 1)
++  assert.equal(su3.status_unlocks.filter(x => x.name === 'first_loaded_TestLevel').length, 1)
++  assert.equal(su3.status_unlocks.find(x => x.name === 'first_loaded_TestLevel').ack, true)
++  assert.equal(su3.status_unlocks.find(x => x.name === 'first_loaded_TestLevel').unlocked_at, item.unlocked_at)
++  assert.equal((await call('/service/status/api/v1/add_unlock', { headers: as, body: { name: '' } })).status, 400)
++
++  // first userdata call (time=0) returns the server preset old-account data, sorted at every object level, no trailing NUL
++  const ud0 = (await call('/account/userdata', { headers: as, body: { time: 0, version: 3, data: 'ignored' } })).json.userdata
++  assert.equal(ud0.time, 0); assert.equal(ud0.version, 3); assert.equal(Buffer.from(ud0.data, 'base64').toString().endsWith('\0'), false)
++  const raw0 = Buffer.from(ud0.data, 'base64').toString('utf8')
++  const d0 = JSON.parse(raw0)
++  assert.equal(raw0, JSON.stringify(Object.fromEntries(Object.keys(d0).sort().map(k => [k, d0[k]]))))
++  assert.equal(d0.misc.preferredHomeLevel, 2); assert.equal(d0.misc.submitTutorialEvents, true)
++  assert.equal(d0.tutorial.lastTeleportHomeTime, 2187878272); assert.equal(d0.tutorial.lastJoinRandomGameTime, 2187878272)
++  assert.equal(d0.menu.emote_groups[0].name, 'Favorites'); assert.deepEqual(d0.menu.emote_groups[0].emotes[0], { id: 2253933824, level: 1, type: 1 })
++  assert.deepEqual(d0.achievements.daily_quests_activated, [false, false, false, false])
++
++  // time>0 accepts client data (with trailing NUL), echoes time/version, canonicalizes keys, and accepts an equal-time update
++  const enc = obj => Buffer.from(JSON.stringify(obj) + '\0').toString('base64')
++  const ud1 = (await call('/account/userdata', { headers: as, body: { time: 1797484244, version: 3, data: enc({ b: { z: 2, y: 3 }, a: 1 }) } })).json.userdata
++  assert.equal(ud1.time, 1797484244); assert.equal(ud1.version, 3)
++  assert.deepEqual(decodeUserdata(ud1.data), { a: 1, b: { y: 3, z: 2 } })
++  const raw1 = Buffer.from(ud1.data, 'base64').toString('utf8')
++  assert.ok(raw1.startsWith('{"a":1,"b":{"y":3,"z":2}}'))
++  const ud2 = (await call('/account/userdata', { headers: as, body: { time: 1797484244, version: 3, data: enc({ elder_item_ids: [1, 2], misc: { preferredHomeLevel: 2 } }) } })).json.userdata
++  assert.equal(ud2.time, 1797484244); assert.equal(ud2.version, 3)
++  const back = (await call('/account/userdata', { headers: as, body: { time: 0, version: 3, data: ud0.data } })).json.userdata
++  assert.deepEqual(decodeUserdata(back.data), { elder_item_ids: [1, 2], misc: { preferredHomeLevel: 2 } })
++  assert.equal((await call('/account/userdata', { headers: as, body: { time: 10, version: 3, data: '!!!' } })).status, 400)
++  assert.equal((await call('/account/userdata', { headers: as, body: { time: 10, version: 3, data: enc([1, 2]) } })).status, 400)
++
++  // achievement stats: initial empty, set merges by type and stamps update, persisted on get
++  assert.deepEqual((await call('/account/get_achievement_stats', { headers: as })).json, { achievement_stats: [] })
++  const st1 = (await call('/account/set_achievement_stats', { headers: as, body: { achievement_stats: [{ type: 'cape_change_count', value: 1 }, { type: 'highest_flight_altitude', value: 14.5 }] } })).json.achievement_stats
++  assert.deepEqual(st1.map(x => [x.type, x.value]), [['cape_change_count', 1], ['highest_flight_altitude', 14.5]])
++  assert.ok(st1.every(x => Number.isInteger(x.update) && x.update > 0))
++  const st2 = (await call('/account/set_achievement_stats', { headers: as, body: { achievement_stats: [{ type: 'highest_flight_altitude', value: 15.25 }, { type: 'fly_continuously_1_minute_count', value: 1 }] } })).json.achievement_stats
++  assert.equal(st2.length, 3); assert.equal(st2.find(x => x.type === 'highest_flight_altitude').value, 15.25)
++  const stg = (await call('/account/get_achievement_stats', { headers: as })).json.achievement_stats
++  assert.equal(stg.length, 3); assert.equal(stg.find(x => x.type === 'highest_flight_altitude').value, 15.25)
++
++  // forge rates: 9 entries, ack only wax and persist
++  const fr = (await call('/account/get_forge_rates', { headers: as })).json.forge_rates
++  assert.equal(fr.length, 9); assert.equal(fr[0].source_type, 'wax'); assert.equal(fr[0].reset_acknowledged, false)
++  const ack = (await call('/account/ack_forge_rate_reset', { headers: as, body: { currency: 'wax' } })).json
++  assert.equal(ack.result, 'ok'); assert.equal(ack.update_forge_rates.length, 1); assert.equal(ack.update_forge_rates[0].reset_acknowledged, true)
++  const fr2 = (await call('/account/get_forge_rates', { headers: as })).json.forge_rates
++  assert.equal(fr2.find(x => x.source_type === 'wax').reset_acknowledged, true)
++  assert.equal(fr2.filter(x => x.reset_acknowledged).length, 1)
+ })
+ 
+-test('admin rejects non-JSON posts; lockout ignores name case', async () => {
+-  const auth = { authorization: 'Basic ' + Buffer.from('a:adminpassword').toString('base64') }
+-  assert.equal((await call('/admin/api/user', { headers: { ...auth, 'content-type': 'text/plain' }, body: { name: 'evil', password: 'secret12' } })).status, 415)
+-  await admin('POST', 'user', { name: 'Dave', password: 'secret12' })
+-  for (const n of ['dave', 'DAVE', 'Dave', 'dAve', 'daVe']) assert.equal(await webLogin(n, 'bad'), null)
+-  assert.equal(await webLogin('dave', 'secret12'), null) // locked even with the right password
++test('captured service and static shapes', async () => {
++  const login = await webLogin('olduser', 'secret12'), as = { 'x-session-token': login.session }
++  assert.equal((await call('/account/get_latest_build_version', { method: 'GET' })).json.latest_build_version, 433304)
++  const vars = (await call('/account/get_vars', { method: 'GET' })).json.vars
++  assert.equal(typeof vars, 'object'); assert.equal(vars.chat_server_enabled, 1)
++  const motd = (await call('/account/get_motd', { method: 'GET' })).json
++  assert.equal(motd.motd_version, 433304); assert.ok(Array.isArray(motd.motd_buttons)); assert.ok(motd.motd_timestamp > 0)
++  assert.deepEqual((await call('/account/device_capabilities/lookup', { headers: as })).json, { device_capabilities: null })
++  assert.deepEqual((await call('/account/support/has_reply', { headers: as })).json, { result: 'ok', has_reply: false })
++  assert.deepEqual((await call('/account/get_blocked_friends', { headers: as })).json, { set_blocked_friends: {} })
++  const token = (await call('/service/auth/api/v1/token', { headers: as })).json
++  assert.equal(token.host, 'live.sky.resources.cdn.thatgamecompany.com'); assert.equal(token.prefix, ''); assert.equal(token.status, 'OK'); assert.equal(token.token, login.session)
++  const watch = (await call('/starwatch/auth/api/v1/auth', { headers: as })).json
++  assert.equal(watch.starwatchSessionId, login.session); assert.equal(watch.isJwt, false); assert.ok(watch.mqtt && watch.settings && watch.acls && watch.serverTime)
++  assert.deepEqual((await call('/account/get_collectibles', { headers: as })).json.collectibles.map(x => x.id), ['flame', 'home', 'normal', 'presence', 'sit', 'skykid'])
++  assert.deepEqual((await call('/account/wing_buffs/get', { headers: as })).json, { result: 'ok', wing_buffs: [] })
++  assert.deepEqual((await call('/account/get_app_badge_number', { headers: as })).json, { set_app_badge_number: 0 })
++  assert.deepEqual((await call('/account/buff/get_buff_defs', { headers: as })).json, { get_buff_defs: [] })
++  const buffs = (await call('/account/buff/get_buffs1', { headers: as })).json
++  assert.deepEqual(buffs.get_buffs, []); assert.match(buffs.get_buffs_sign, /^[0-9a-f]{64}$/)
++  assert.deepEqual((await call('/account/get_checkpoints', { headers: as })).json, { checkpoints: [] })
++  assert.deepEqual((await call('/account/get_surveys', { headers: as })).json.surveys[0].id, 'season_32_end')
++  assert.deepEqual((await call('/account/get_invites', { headers: as })).json, { invites: [] })
++  assert.deepEqual((await call('/account/get_shop', { headers: as })).json, { get_shop: [] })
++  assert.deepEqual((await call('/account/get_pending_messages', { headers: as })).json, { set_sent_messages: [], set_recvd_messages: [] })
++  assert.deepEqual((await call('/account/consumable/get_consumables1', { headers: as })).json, { get_consumables: [] })
++  assert.deepEqual((await call('/account/lootboxes/get', { headers: as })).json, { get_lootboxes: [] })
++  assert.deepEqual((await call('/account/get_generic_shops', { headers: as })).json, { generic_shop_defs: [] })
++  assert.deepEqual((await call('/account/get_external_friends', { headers: as })).json, { external_account_friends: [] })
++  assert.deepEqual((await call('/account/serendipity/get', { headers: as })).json, { serendipity_matches: [] })
++  assert.deepEqual((await call('/account/star/get', { headers: as })).json, { get_star_tag_defs: [], star_tag_links: [] })
++  assert.deepEqual((await call('/service/relationship/api/v1/free_gifts/get_pending', { headers: as })).json, { set_sent_free_gifts: [], set_recvd_free_gifts: [] })
++  assert.deepEqual((await call('/account/get_map_defs', { headers: as })).json, { get_map_defs: [] })
++  assert.deepEqual((await call('/account/get_video_defs', { headers: as })).json, { video_defs: [], video_schedule: [] })
++  assert.deepEqual((await call('/account/get_radiance_spawn_defs', { headers: as })).json, { radiance_spawn_defs: [] })
++  assert.deepEqual((await call('/account/set_device_token', { headers: as, body: {} })).json, {})
++  assert.deepEqual((await call('/account/remote_config/upload', { headers: as, body: {} })).json, { result: 'ok' })
++  assert.deepEqual((await call('/account/set_joinable', { headers: as, body: { joinable: true } })).json, { joinable: true })
++  assert.deepEqual((await call('/account/set_joinable', { headers: as, body: { joinable: false } })).json, { joinable: false })
++  assert.deepEqual((await call('/account/get_relationship_abilities', { headers: as })).json, { relationship_defs: [] })
++  const ev = (await call('/account/get_event_schedule', { headers: as })).json.event_schedule
++  assert.equal(typeof ev.server_time, 'number'); assert.equal(ev.base_time, 1587366000); assert.ok(ev.valid_until > ev.server_time); assert.deepEqual(ev.events, [])
++  assert.deepEqual((await call('/account/get_account_world_quests', { headers: as })).json, { set_world_quests: [] })
++  const iap = (await call('/account/iaplist', { headers: as })).json
++  assert.deepEqual(iap, { iap_list: [], purchased_non_consumables: [], unfulfilled_purchases: [], commerce_gift_count: 0 })
++  const shops = (await call('/account/get_spirit_shops', { headers: as })).json
++  assert.equal(shops.spirit_shops_version, 433153); assert.equal(shops.spirit_shops_total_count, 0); assert.deepEqual(shops.spirit_shops, [])
++  assert.deepEqual((await call('/account/get_event_currency_defs', { headers: as })).json, { event_currency_defs: [] })
++  const infr = (await call('/service/infraction/api/v1/get_infractions_status_decorated', { headers: as })).json
++  assert.deepEqual(infr, { status: 'OK', access_status: null })
++  assert.deepEqual((await call('/service/status/api/v1/get_player_profile', { headers: as })).json, { personality_type: 0 })
++  assert.deepEqual((await call('/account/quest/get_quest_defs', { headers: as })).json, { get_quest_defs: [] })
++  assert.deepEqual((await call('/account/trust/get_trust_activity_defs', { headers: as })).json, { get_trust_activity_defs: [] })
++  assert.deepEqual((await call('/account/trust/get_trust_tier_defs', { headers: as })).json, { get_trust_tier_defs: [] })
++  assert.equal((await call('/account/trust/get_trust_group_defs', { headers: as })).json.get_trust_group_defs.length, 9)
++  assert.deepEqual((await call('/account/get_reward_rotation_defs', { headers: as })).json, { get_reward_rotation_defs: [] })
++  assert.deepEqual((await call('/service/relationship/api/v1/get_all_friend_gist', { headers: as })).json, { result: 'success', friends: [] })
++  assert.deepEqual((await call('/service/relationship/api/v1/get_follower_count', { headers: as })).json, { count: 0 })
++  const pQuest = (await call('/service/quest/api/v1/get_player_quests', { headers: as })).json
++  assert.deepEqual(pQuest, { active: [], canceled: [], collected: [], failed: [], inactive: [], succeeded: [], suspended: [] })
++  assert.equal((await call('/service/quest/api/v1/get_quest_schedule', { headers: as })).json.quest_schedule.length, 8)
++  const prev = (await call('/service/quest/api/v1/check_for_previous_completion', { headers: as, body: { quest_names: ['a', 'b'] } })).json
++  assert.deepEqual(prev.results, [{ quest_name: 'a', previously_completed: false, completed_today: false }, { quest_name: 'b', previously_completed: false, completed_today: false }])
++  assert.deepEqual((await call('/service/quest/api/v1/get_player_quests_by_name', { headers: as, body: {} })).json, { results: {} })
++  const trust = (await call('/service/trust/api/v1/get', { headers: as, body: { npcs: ['questap20'] } })).json
++  assert.equal(trust.players.length, 0); assert.equal(trust.npcs.length, 1)
++  assert.deepEqual(Object.keys(trust.npcs[0]).sort(), ['created_at', 'target_npc', 'tier', 'updated_at', 'xp'])
++  assert.deepEqual(trust.npcs[0].target_npc, 'questap20'); assert.equal(trust.npcs[0].tier, 1); assert.equal(trust.npcs[0].xp, 0)
++  const msgs = (await call('/service/message/api/v2/get_all', { headers: as })).json
++  assert.deepEqual(msgs, { status: 'OK', messages: [] })
++  assert.deepEqual((await call('/service/message/api/v1/get', { headers: as, body: {} })).json, { status: 'OK', update_messages: [] })
++  const recv = (await call('/service/message/api/v1/mark_received', { headers: as, body: { messages: [{ id: 'abc' }] } })).json
++  assert.equal(recv.status, 'OK'); assert.equal(recv.messages[0].payload.headers.id, 'abc'); assert.ok(recv.messages[0].payload.headers.received_at > 0)
++  const seen = (await call('/service/message/api/v1/mark_seen', { headers: as, body: { messages: [{ id: 'abc' }] } })).json
++  assert.equal(seen.status, 'OK'); assert.equal(seen.messages[0].payload.headers.id, 'abc'); assert.ok(seen.messages[0].payload.headers.seen_at > 0)
++  const pick = (await call('/account/get_level_pickups', { headers: as, body: { level: 1509719447 } })).json
++  assert.equal(pick.level, 1509719447); assert.deepEqual(pick.pickups, []); assert.deepEqual(pick.global_pickups, []); assert.ok(Array.isArray(pick.pickup_emitters))
+ })
+ 
+ test('room hand-off and unknown endpoints', async () => {
+@@ -94,13 +286,17 @@ test('room hand-off and unknown endpoints', async () => {
+   const r = handoff.move_to_game
+   assert.equal(r.public_ip, '127.0.0.1'); assert.equal(r.port, 19133)
+   assert.equal(handoff.uri, '127.0.0.1:19133')
+-  assert.equal(handoff.sig, r.sig)
++  assert.equal(handoff.sig, r.sig); assert.equal(handoff.move_to_prev_game.sig, r.sig)
+   assert.match(r.sig, /^[0-9a-f]{64}$/) // the client sscanf's 32 bytes from it and sends them as the UDP join token
++  assert.match(handoff.signature, /^[0-9a-f]{64}$/); assert.equal(handoff.ps_only, false)
+   const prev = (await call('/account/find_previous_or_empty', { headers: { 'x-session-token': s }, body: {} })).json
+   assert.equal(prev.uri, '127.0.0.1:19133'); assert.equal(typeof prev.move_ts, 'number'); assert.equal(prev.platform_filter, 0)
++  assert.equal(prev.ps_only, false); assert.match(prev.sig, /^[0-9a-f]{64}$/); assert.match(prev.signature, /^[0-9a-f]{64}$/)
++  assert.equal(prev.move_to_game, undefined)
+   assert.deepEqual((await call('/account/get_shop', { headers: { 'x-session-token': s } })).json.get_shop, [])
+   assert.equal((await call('/nope', { method: 'GET' })).status, 404)
+ })
++
+ test('password change / delete revoke sessions and the udp token', async () => {
+   await admin('POST', 'user', { name: 'erin', password: 'secret12' })
+   const e = await webLogin('erin', 'secret12'), es = { 'x-session-token': e.session }
+@@ -109,11 +305,25 @@ test('password change / delete revoke sessions and the udp token', async () => {
+   assert.equal(await sig(es), sig1) // stable while logged in
+   await admin('POST', 'password', { id: e.id, password: 'another-secret' })
+   assert.equal((await call('/account/get_currency', { headers: es })).status, 401)
+-  assert.equal((await call('/account/auth/login', { body: { type: 'Local', user: e.authinfo.user, key: e.authinfo.key } })).status, 401)
++  assert.equal((await call('/account/auth/login', { body: { type: 'Local', user: e.authinfo.user, key: e.authinfo.key } })).status, 403)
+   assert.equal((await admin('POST', 'password', { id: e.id, password: 'x'.repeat(129) })).status, 400)
+   const e2 = await webLogin('erin', 'another-secret')
+   assert.notEqual(await sig({ 'x-session-token': e2.session }), sig1)
+ })
++
++test('console ids cannot reach Object.prototype', async () => {
++  assert.equal((await admin('POST', 'password', { id: 'constructor', password: 'secret12' })).status, 400)
++  assert.equal((await admin('POST', 'friend', { a: '__proto__', b: 'constructor' })).status, 400)
++})
++
++test('admin rejects non-JSON posts; lockout ignores name case', async () => {
++  const auth = { authorization: 'Basic ' + Buffer.from('a:adminpassword').toString('base64') }
++  assert.equal((await call('/admin/api/user', { headers: { ...auth, 'content-type': 'text/plain' }, body: { name: 'evil', password: 'secret12' } })).status, 415)
++  await admin('POST', 'user', { name: 'Dave', password: 'secret12' })
++  for (const n of ['dave', 'DAVE', 'Dave', 'dAve', 'daVe']) assert.equal(await webLogin(n, 'bad'), null)
++  assert.equal(await webLogin('dave', 'secret12'), null) // locked even with the right password
++})
++
+ test('admin brute force is locked out', async () => {
+   const bad = { authorization: 'Basic ' + Buffer.from('a:wrong-password').toString('base64') }
+   for (let i = 0; i < 10; i++) assert.equal((await call('/admin/api/state', { method: 'GET', headers: bad })).status, 401)
+diff --git a/tools/client_patch/README.md b/tools/client_patch/README.md
+index 0e62814..366ecdb 100644
+--- a/tools/client_patch/README.md
++++ b/tools/client_patch/README.md
+@@ -51,7 +51,7 @@ python3 patch_bootloader.py --apk SkyCotL-run3.apk --apk-out patched.apk \
+ 
+ 只想改地址的话可以跳过这一节。
+ 
+-游戏里的登录按钮由原生层创建，但 Java 层没有注册的登录方式不会生成按钮。下面的做法保留 Steam 网页登录一项，并把它改造成你服务器的登录入口，其余全部隐藏。
++游戏里的登录按钮由原生层创建，但 Java 层没有注册的登录方式不会生成按钮。下面的做法保留 Steam 网页登录一项，并把它改造成你服务器的登录入口，其余全部隐藏。原生层的 Local 游客入口删不掉，必须由服务端拒绝（本私服已拒绝 `type=Local` 和 `auth/create`）。
+ 
+ ```bash
+ # 1) 删除其它登录方式的注册，并修改弹窗标题
+@@ -66,10 +66,13 @@ python3 rename_login_entry.py --arsc resources.arsc --arsc-out new.arsc \
+   --entry account_select_type_steam --text "你的服务器名称"
+ 
+ # 3) 替换登录入口图标（模板 UiAccountSteamBadge.ktx 取自安装包；EtcTool 的编译方法见 make_badge_ktx.py 开头）
++#    工作流默认使用仓库自带的 Sky 图标 assets/logo.png，也可以换成自己的 PNG
+ python3 make_badge_ktx.py --template UiAccountSteamBadge.ktx \
+-  --png your-icon.png --etc2comp /path/to/EtcTool --out new-badge.ktx
++  --png ../../assets/logo.png --etc2comp /path/to/EtcTool --out new-badge.ktx
+ ```
+ 
++`assets/logo.png` 是从客户端 `res/drawable-nodpi-v4/logo.png` 提取的 Sky 图标；`.github/workflows/patch-client.yml` 的 `replace_badge` 默认用它生成登录行 KTX 图标（需要编译 etc2comp）。
++
+ ## 组装并签名
+ 
+ ```bash
+diff --git a/tools/client_patch/make_badge_ktx.py b/tools/client_patch/make_badge_ktx.py
+index f42a980..6bbeb30 100644
+--- a/tools/client_patch/make_badge_ktx.py
++++ b/tools/client_patch/make_badge_ktx.py
+@@ -11,7 +11,7 @@ Build etc2comp once:
+   cmake -S . -B build && cmake --build build -j
+ Then:
+   python3 make_badge_ktx.py --template UiAccountSteamBadge.ktx \\
+-      --png lingyicute.png --etc2comp /path/to/EtcTool --out new-badge.ktx
++      --png ../../assets/logo.png --etc2comp /path/to/EtcTool --out new-badge.ktx
+ """
+ import argparse
+ import os

@@ -1,0 +1,20 @@
+{
+  "name": "sky-friends-server",
+  "version": "0.2.0",
+  "description": "Private Sky 0.35.6 server for small groups of friends: account API, admin console and UDP game room.",
+  "private": true,
+  "type": "module",
+  "license": "AGPL-3.0-only",
+  "scripts": {
+    "start": "node server.js",
+    "proxy": "node tools/debug_proxy/proxy.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "sky-enet": "0.1.5",
+    "ws": "8.23.2"
+  }
+}
